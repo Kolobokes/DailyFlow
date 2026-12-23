@@ -3,24 +3,29 @@ package com.dailyflow.app.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.dailyflow.app.data.model.Task
-import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Priority
-import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.data.model.RecurrenceScope
-import com.dailyflow.app.data.repository.TaskRepository
-import com.dailyflow.app.data.repository.NoteRepository
+import com.dailyflow.app.data.model.Task
+import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.data.repository.CategoryRepository
+import com.dailyflow.app.data.repository.NoteRepository
+import com.dailyflow.app.data.repository.TaskRepository
 import com.dailyflow.app.export.TextExportManager
+import com.dailyflow.app.util.ScheduleShiftHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val taskRepository: TaskRepository,
@@ -28,25 +33,23 @@ class HomeViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val exportManager: TextExportManager
 ) : ViewModel() {
-    
+
     private val _selectedDate = MutableStateFlow(LocalDateTime.now())
     val selectedDate: StateFlow<LocalDateTime> = _selectedDate.asStateFlow()
-    
+
     init {
-        // Обновляем выбранную дату при изменении текущего дня
         viewModelScope.launch {
             while (true) {
-                kotlinx.coroutines.delay(60000) // Проверяем каждую минуту
+                kotlinx.coroutines.delay(60_000)
                 val now = LocalDateTime.now()
                 val currentSelected = _selectedDate.value
-                // Если выбран сегодняшний день, обновляем время
                 if (currentSelected.toLocalDate() == now.toLocalDate()) {
                     _selectedDate.value = now
                 }
             }
         }
     }
-    
+
     val allActiveTasks: StateFlow<List<Task>> = taskRepository.getAllActiveTasks()
         .stateIn(
             scope = viewModelScope,
@@ -55,25 +58,49 @@ class HomeViewModel @Inject constructor(
         )
 
     val tasksForSelectedDate: StateFlow<List<Task>> = selectedDate
+        .map { it.toLocalDate() }
+        .distinctUntilChanged()
         .flatMapLatest { date ->
-            taskRepository.getTasksForDateRange(date.toLocalDate().atStartOfDay(), date.toLocalDate().plusDays(1).atStartOfDay())
+            taskRepository.getTasksForDateRange(date.atStartOfDay(), date.plusDays(1).atStartOfDay())
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
-    
+
+    val weekTaskDates: StateFlow<Set<LocalDate>> = selectedDate
+        .map { it.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+        .distinctUntilChanged()
+        .flatMapLatest { weekStart ->
+            taskRepository.getTasksForDateRange(
+                weekStart.atStartOfDay(),
+                weekStart.plusDays(7).atStartOfDay()
+            ).map { weekTasks ->
+                weekTasks
+                    .filter { it.status != TaskStatus.CANCELLED }
+                    .mapNotNull { it.startDateTime?.toLocalDate() }
+                    .toSet()
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptySet()
+        )
+
     val notesForSelectedDate: StateFlow<List<Note>> = selectedDate
+        .map { it.toLocalDate() }
+        .distinctUntilChanged()
         .flatMapLatest { date ->
-            noteRepository.getNotesForDate(date)
+            noteRepository.getNotesForDate(date.atStartOfDay())
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
-    
+
     val overdueTasks: StateFlow<List<Task>> = taskRepository.getOverdueTasks()
         .stateIn(
             scope = viewModelScope,
@@ -84,7 +111,7 @@ class HomeViewModel @Inject constructor(
     val groupedOverdueTasks: StateFlow<Map<LocalDate, List<Task>>> = taskRepository.getOverdueTasks()
         .map { tasks ->
             tasks
-                .groupBy { it.endDateTime?.toLocalDate() ?: LocalDate.MIN } 
+                .groupBy { it.endDateTime?.toLocalDate() ?: LocalDate.MIN }
                 .toSortedMap(compareByDescending { it })
         }
         .stateIn(
@@ -92,20 +119,19 @@ class HomeViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyMap()
         )
-    
+
     val categories: StateFlow<List<Category>> = categoryRepository.getAllCategories()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
-    
-    val dailyProgress: StateFlow<Float> = selectedDate
-        .flatMapLatest { date ->
-            flow {
-                val progress = taskRepository.getDailyProgress(date)
-                emit(progress)
-            }
+
+    val dailyProgress: StateFlow<Float> = tasksForSelectedDate
+        .map { tasks ->
+            val relevant = tasks.filter { it.status != TaskStatus.CANCELLED }
+            if (relevant.isEmpty()) 0f
+            else relevant.count { it.status == TaskStatus.COMPLETED }.toFloat() / relevant.size.toFloat()
         }
         .stateIn(
             scope = viewModelScope,
@@ -117,10 +143,19 @@ class HomeViewModel @Inject constructor(
     val recurringActionDialog: SharedFlow<RecurringActionDialogState> = _recurringActionDialog.asSharedFlow()
 
     private var pendingRecurringAction: PendingRecurringAction? = null
-    
-                fun addTask(title: String, description: String?, categoryId: String, startDateTime: LocalDateTime?, endDateTime: LocalDateTime?, reminderEnabled: Boolean, reminderMinutes: Int?, priority: Priority) {
+
+    fun addTask(
+        title: String,
+        description: String?,
+        categoryId: String,
+        startDateTime: LocalDateTime?,
+        endDateTime: LocalDateTime?,
+        reminderEnabled: Boolean,
+        reminderMinutes: Int?,
+        priority: Priority
+    ) {
         viewModelScope.launch {
-            Log.d("HomeViewModel", "Adding task with title: $title, description: $description, categoryId: $categoryId, startDateTime: $startDateTime, endDateTime: $endDateTime, reminderEnabled: $reminderEnabled, reminderMinutes: $reminderMinutes, priority: $priority")
+            Log.d("HomeViewModel", "Adding task: $title")
             val newTask = Task(
                 id = UUID.randomUUID().toString(),
                 title = title,
@@ -140,6 +175,10 @@ class HomeViewModel @Inject constructor(
         _selectedDate.value = date
     }
 
+    fun selectToday() {
+        _selectedDate.value = LocalDateTime.now()
+    }
+
     fun selectNextDay() {
         _selectedDate.value = _selectedDate.value.plusDays(1)
     }
@@ -147,28 +186,44 @@ class HomeViewModel @Inject constructor(
     fun selectPreviousDay() {
         _selectedDate.value = _selectedDate.value.minusDays(1)
     }
-    
+
+    fun selectNextWeek() {
+        _selectedDate.value = _selectedDate.value.plusWeeks(1)
+    }
+
+    fun selectPreviousWeek() {
+        _selectedDate.value = _selectedDate.value.minusWeeks(1)
+    }
+
+    suspend fun shiftScheduleFromTask(taskId: String, shiftMinutes: Long = 15L): Int {
+        val currentTasks = tasksForSelectedDate.value
+        val shifted = ScheduleShiftHelper.computeScheduleShift(
+            tasks = currentTasks,
+            anchorTaskId = taskId,
+            shiftMinutes = shiftMinutes
+        )
+        shifted.forEach { taskRepository.updateTask(it) }
+        return shifted.size
+    }
+
     fun toggleTaskCompletion(taskId: String, isCompleted: Boolean) {
         viewModelScope.launch {
-            val status = if (isCompleted) 
-                com.dailyflow.app.data.model.TaskStatus.COMPLETED 
-            else 
-                com.dailyflow.app.data.model.TaskStatus.PENDING
+            val status = if (isCompleted) TaskStatus.COMPLETED else TaskStatus.PENDING
             taskRepository.updateTaskStatus(taskId, status)
         }
     }
 
-    fun cycleTaskStatus(taskId: String, currentStatus: com.dailyflow.app.data.model.TaskStatus) {
+    fun cycleTaskStatus(taskId: String, currentStatus: TaskStatus) {
         viewModelScope.launch {
             val nextStatus = when (currentStatus) {
-                com.dailyflow.app.data.model.TaskStatus.PENDING -> com.dailyflow.app.data.model.TaskStatus.COMPLETED
-                com.dailyflow.app.data.model.TaskStatus.COMPLETED -> com.dailyflow.app.data.model.TaskStatus.CANCELLED
-                com.dailyflow.app.data.model.TaskStatus.CANCELLED -> com.dailyflow.app.data.model.TaskStatus.PENDING
+                TaskStatus.PENDING -> TaskStatus.COMPLETED
+                TaskStatus.COMPLETED -> TaskStatus.CANCELLED
+                TaskStatus.CANCELLED -> TaskStatus.PENDING
             }
             taskRepository.updateTaskStatus(taskId, nextStatus)
         }
     }
-    
+
     fun toggleNoteCompletion(noteId: String, isCompleted: Boolean) {
         viewModelScope.launch {
             noteRepository.updateNoteCompletion(noteId, isCompleted)
@@ -216,7 +271,7 @@ class HomeViewModel @Inject constructor(
         pendingRecurringAction = null
     }
 
-                suspend fun exportDailyPlan(date: LocalDate = selectedDate.value.toLocalDate()): String {
-                    return exportManager.exportDailyPlan(date)
-                }
+    suspend fun exportDailyPlan(date: LocalDate = selectedDate.value.toLocalDate()): String {
+        return exportManager.exportDailyPlan(date)
+    }
 }

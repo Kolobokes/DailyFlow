@@ -2,12 +2,7 @@ package com.dailyflow.app.ui.navigation
 
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Note
@@ -102,10 +97,13 @@ fun DailyFlowNavigation(
         contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 0.dp
+                ) {
                     val showLabels = bottomNavItems.all { item ->
                         val result = textMeasurer.measure(text = item.title, style = MaterialTheme.typography.labelMedium)
-                        (result.size.width / density) <= 64f
+                        (result.size.width / density) <= 68f
                     }
                     bottomNavItems.forEach { item ->
                         NavigationBarItem(
@@ -114,6 +112,13 @@ fun DailyFlowNavigation(
                             selected = currentDestination?.hierarchy?.any { destination ->
                                 destination.route?.substringBefore("?") == item.route
                             } == true,
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
                             onClick = {
                                 val targetRoute = when (item.route) {
                                     Screen.Notes.route -> Screen.Notes.createRoute()

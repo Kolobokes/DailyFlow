@@ -304,4 +304,39 @@
     <string name="settings_open_system_notifications">Открыть системные настройки уведомлений</string>
     <string name="checklist_item_placeholder">Пункт</string>
     <string name="delete_item">Удалить пункт</string>
+
+    <!-- Appearance & Theme -->
+    <string name="settings_appearance_title">Внешний вид</string>
+    <string name="settings_theme_mode">Тема оформления</string>
+    <string name="theme_mode_system">Системная</string>
+    <string name="theme_mode_light">Светлая</string>
+    <string name="theme_mode_dark">Тёмная</string>
+    <string name="settings_color_palette">Цветовая палитра</string>
+    <string name="palette_indigo_flow">Индиго</string>
+    <string name="palette_warm_terracotta">Терракота</string>
+    <string name="palette_forest_sage">Шалфей</string>
+    <string name="palette_ocean_teal">Океан</string>
+    <string name="settings_dynamic_color">Динамические цвета (Material You)</string>
+    <string name="settings_dynamic_color_subtitle">Подстраивать палитру под обои системы</string>
+    <string name="settings_amoled_dark">AMOLED-тёмная тема</string>
+    <string name="settings_amoled_dark_subtitle">Чисто чёрный фон в тёмном режиме</string>
+
+    <!-- Modern Day Screen & Timeline -->
+    <string name="home_today_button">Сегодня</string>
+    <string name="home_now_badge">СЕЙЧАС</string>
+    <string name="home_next_badge">ДАЛЕЕ</string>
+    <string name="home_all_done_title">На этот день всё свободно</string>
+    <string name="home_all_done_subtitle">Нажмите + или любой слот, чтобы запланировать блок</string>
+    <string name="home_remaining_minutes">Осталось %d мин</string>
+    <string name="home_starts_in_minutes">Через %d мин</string>
+    <string name="home_starts_in_hours">Через %1$dч %2$dм</string>
+    <string name="home_shift_15m">+15 мин</string>
+    <string name="home_shift_done">Сдвинуто задач: %d (+15 мин)</string>
+    <string name="home_day_progress_percent">%d%% дня</string>
+    <string name="home_tasks_count_badge">%1$d/%2$d выполн.</string>
+    <string name="home_free_slot_hint">Запланировать на %02d:00</string>
+    <string name="home_focus_action">Фокус</string>
+    <string name="home_focus_coming_soon">Режим Фокуса будет подключён на следующем этапе</string>
+    <string name="task_mark_done">Отметить выполненной</string>
+    <string name="task_return_to_pending">Вернуть в работу</string>
 </resources>

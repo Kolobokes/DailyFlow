@@ -308,4 +308,39 @@
     <string name="settings_open_system_notifications">Open system notification settings</string>
     <string name="checklist_item_placeholder">Item</string>
     <string name="delete_item">Delete item</string>
+
+    <!-- Appearance & Theme -->
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="settings_color_palette">Color palette</string>
+    <string name="palette_indigo_flow">Indigo</string>
+    <string name="palette_warm_terracotta">Terracotta</string>
+    <string name="palette_forest_sage">Sage</string>
+    <string name="palette_ocean_teal">Ocean</string>
+    <string name="settings_dynamic_color">Dynamic color (Material You)</string>
+    <string name="settings_dynamic_color_subtitle">Adapt colors to system wallpaper</string>
+    <string name="settings_amoled_dark">AMOLED dark mode</string>
+    <string name="settings_amoled_dark_subtitle">Pure black background in dark theme</string>
+
+    <!-- Modern Day Screen & Timeline -->
+    <string name="home_today_button">Today</string>
+    <string name="home_now_badge">NOW</string>
+    <string name="home_next_badge">UP NEXT</string>
+    <string name="home_all_done_title">All clear for today</string>
+    <string name="home_all_done_subtitle">Tap + or any time slot to plan your next block</string>
+    <string name="home_remaining_minutes">%d min left</string>
+    <string name="home_starts_in_minutes">Starts in %d min</string>
+    <string name="home_starts_in_hours">Starts in %1$dh %2$dm</string>
+    <string name="home_shift_15m">+15 min</string>
+    <string name="home_shift_done">Shifted %d task(s) by 15 min</string>
+    <string name="home_day_progress_percent">%d%% of day</string>
+    <string name="home_tasks_count_badge">%1$d/%2$d done</string>
+    <string name="home_free_slot_hint">Tap to plan %02d:00</string>
+    <string name="home_focus_action">Focus</string>
+    <string name="home_focus_coming_soon">Focus timer is coming in the next step</string>
+    <string name="task_mark_done">Mark as completed</string>
+    <string name="task_return_to_pending">Return to pending</string>
 </resources>

@@ -1,114 +1,134 @@
 package com.dailyflow.app.ui.screen
 
+import android.content.res.Configuration
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.dailyflow.app.R
+import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.RecurrenceScope
+import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.navigation.Screen
+import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.ui.viewmodel.HomeViewModel
 import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
 import com.dailyflow.app.ui.viewmodel.RecurringActionType
+import com.dailyflow.app.util.HeroTaskInfo
+import com.dailyflow.app.util.ScheduleShiftHelper
 import com.himanshoe.kalendar.Kalendar
 import com.himanshoe.kalendar.KalendarEvent
 import com.himanshoe.kalendar.KalendarEvents
 import com.himanshoe.kalendar.KalendarType
 import com.himanshoe.kalendar.color.KalendarColors
 import com.himanshoe.kalendar.ui.firey.DaySelectionMode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinLocalDate
+import java.nio.charset.StandardCharsets
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.Month
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import android.widget.Toast
-import android.content.res.Configuration
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import java.nio.charset.StandardCharsets
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.max
-import androidx.compose.ui.res.stringResource
-import com.dailyflow.app.R
-import androidx.core.os.LocaleListCompat
-import androidx.appcompat.app.AppCompatDelegate
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltViewModel()) {
     val selectedDate by viewModel.selectedDate.collectAsState()
     val tasks by viewModel.tasksForSelectedDate.collectAsState()
+    val weekTaskDates by viewModel.weekTaskDates.collectAsState()
     val notes by viewModel.notesForSelectedDate.collectAsState()
     val overdueTasks by viewModel.overdueTasks.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val dailyProgress by viewModel.dailyProgress.collectAsState()
 
     var showCalendar by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var showRecurringActionDialog by remember { mutableStateOf(false) }
     var recurringDialogState by remember { mutableStateOf<RecurringActionDialogState?>(null) }
 
     val selectedLocalDate = selectedDate.toLocalDate()
+    val today = LocalDate.now()
+    val isToday = selectedLocalDate == today
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
     val fileDateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT) }
     var pendingDailyPlanExport by remember { mutableStateOf<String?>(null) }
+
+    val currentDateTime by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(30_000L)
+        }
+    }
+
+    val currentLocale = remember(context) {
+        val appLocales = AppCompatDelegate.getApplicationLocales()
+        if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
+    }
+
+    val heroInfo = remember(tasks, currentDateTime, isToday) {
+        if (isToday) ScheduleShiftHelper.findHeroTask(tasks, currentDateTime) else null
+    }
+
+    val activeTaskCount = remember(tasks) { tasks.count { it.status != TaskStatus.CANCELLED } }
+    val completedTaskCount = remember(tasks) { tasks.count { it.status == TaskStatus.COMPLETED } }
+    val animatedProgress by animateFloatAsState(
+        targetValue = dailyProgress,
+        animationSpec = tween(durationMillis = 450),
+        label = "day_progress"
+    )
 
     val dailyPlanExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -136,272 +156,237 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { viewModel.selectPreviousDay() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.previous_day))
-                        }
-                        var showDatePicker by remember { mutableStateOf(false) }
-                        val datePickerState = rememberDatePickerState(
-                            initialSelectedDateMillis = selectedLocalDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.weight(1f).clickable { showDatePicker = true }
-                            ) {
-                                val currentLocale = remember(context) {
-                                    val appLocales = AppCompatDelegate.getApplicationLocales()
-                                    if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
-                                }
-
-                                val isToday = selectedLocalDate == LocalDate.now()
-                                val dayOfWeek = selectedLocalDate.dayOfWeek.getDisplayName(TextStyle.FULL, currentLocale)
-                                val dateText = selectedDate.format(
-                                    DateTimeFormatter.ofPattern("dd MMMM yyyy", currentLocale)
-                                )
-
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                    Text(
-                                        text = dateText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
-                                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (isToday) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = dayOfWeek,
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = if (showCalendar) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (showCalendar) stringResource(R.string.collapse_calendar) else stringResource(R.string.expand_calendar),
-                                modifier = Modifier.clickable { showCalendar = !showCalendar }
-                            )
-                        }
-
-                        if (showDatePicker) {
-                            val currentLocale = remember(context) {
-                                val appLocales = AppCompatDelegate.getApplicationLocales()
-                                if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
-                            }
-
-                            val localizedContext = remember(context, currentLocale) {
-                                val config = Configuration(context.resources.configuration)
-                                config.setLocale(currentLocale)
-                                context.createConfigurationContext(config)
-                            }
-                            val localizedConfiguration = remember(localizedContext) { localizedContext.resources.configuration }
-
-                            DatePickerDialog(
-                                onDismissRequest = { showDatePicker = false },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        datePickerState.selectedDateMillis?.let {
-                                            val selected = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                                            viewModel.updateSelectedDate(selected.atStartOfDay())
-                                        }
-                                        showDatePicker = false
-                                    }) {
-                                        Text(stringResource(R.string.ok))
-                                    }
-                                },
-                                dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) } }
-                            ) {
-                                CompositionLocalProvider(
-                                    LocalContext provides localizedContext,
-                                    LocalConfiguration provides localizedConfiguration
-                                ) {
-                                    DatePicker(state = datePickerState)
-                                }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { viewModel.selectNextDay() }) {
-                                Icon(Icons.Default.ArrowForward, contentDescription = stringResource(R.string.next_day))
-                            }
-                            var menuExpanded by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
-                                }
-                                DropdownMenu(
-                                    expanded = menuExpanded,
-                                    onDismissRequest = { menuExpanded = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.export_daily_plan)) },
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                val exportText = runCatching {
-                                                    viewModel.exportDailyPlan(selectedLocalDate)
-                                                }.onFailure {
-                                                    Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
-                                                }.getOrNull() ?: return@launch
-                                                pendingDailyPlanExport = exportText
-                                                val fileName = "plan_${selectedLocalDate.format(fileDateFormatter)}.txt"
-                                                dailyPlanExportLauncher.launch(fileName)
-                                            }
-                                            menuExpanded = false
-                                        },
-                                        leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) }
-                                    )
-                                }
-                            }
-                        }
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    navController.navigate(
+                        Screen.TaskDetail.createRoute(null, selectedLocalDate.toString())
+                    )
+                },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.add), fontWeight = FontWeight.SemiBold) }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding())
+        ) {
+            // Expressive Header
+            DayHeaderBar(
+                selectedDate = selectedLocalDate,
+                isToday = isToday,
+                progressPercent = (animatedProgress * 100f).roundToInt(),
+                completedCount = completedTaskCount,
+                totalCount = activeTaskCount,
+                showCalendar = showCalendar,
+                locale = currentLocale,
+                onDateClick = { showDatePicker = true },
+                onTodayClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.selectToday()
+                },
+                onToggleCalendar = { showCalendar = !showCalendar },
+                onExportPlan = {
+                    coroutineScope.launch {
+                        val exportText = runCatching {
+                            viewModel.exportDailyPlan(selectedLocalDate)
+                        }.onFailure {
+                            Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
+                        }.getOrNull() ?: return@launch
+                        pendingDailyPlanExport = exportText
+                        val fileName = "plan_${selectedLocalDate.format(fileDateFormatter)}.txt"
+                        dailyPlanExportLauncher.launch(fileName)
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = {
-                navController.navigate(
-                    Screen.TaskDetail.createRoute(null, selectedLocalDate.toString())
-                )
-            }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add))
-            }
-        }
-    ) { paddingValues ->
-        Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
-            if (showCalendar) {
-                val currentLocale = remember(context) { 
-                    val appLocales = AppCompatDelegate.getApplicationLocales()
-                    if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
-                }
-                
-                val dayNames = remember(currentLocale) {
-                    val days = java.time.DayOfWeek.values()
-                    days.map { day ->
-                        day.getDisplayName(TextStyle.SHORT, currentLocale)
-                    }
-                }
 
+            // Interactive Week Strip
+            WeekStripBar(
+                selectedDate = selectedLocalDate,
+                today = today,
+                datesWithTasks = weekTaskDates,
+                locale = currentLocale,
+                onSelectDate = { date ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.updateSelectedDate(date.atStartOfDay())
+                },
+                onPreviousWeek = { viewModel.selectPreviousWeek() },
+                onNextWeek = { viewModel.selectNextWeek() }
+            )
+
+            // Collapsible full month calendar
+            AnimatedVisibility(
+                visible = showCalendar,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                    val dayNames = remember(currentLocale) {
+                        DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, currentLocale) }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        dayNames.forEachIndexed { index, label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (index >= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Kalendar(
+                        currentDay = selectedLocalDate.toKotlinLocalDate(),
+                        kalendarType = KalendarType.Firey,
+                        showLabel = false,
+                        events = KalendarEvents(
+                            events = tasks.mapNotNull { task ->
+                                task.startDateTime?.toLocalDate()?.let { startDate ->
+                                    KalendarEvent(
+                                        date = startDate.toKotlinLocalDate(),
+                                        eventName = task.title
+                                    )
+                                }
+                            }
+                        ),
+                        kalendarColors = KalendarColors.default(),
+                        daySelectionMode = DaySelectionMode.Single,
+                        onDayClick = { date, _ ->
+                            viewModel.updateSelectedDate(date.toJavaLocalDate().atStartOfDay())
+                            showCalendar = false
+                        },
+                        headerContent = { monthName, year ->
+                            val monthKey = monthName.name
+                            val parsedMonth = runCatching {
+                                java.time.Month.valueOf(monthKey.uppercase(Locale.ROOT))
+                            }.getOrNull()
+                            val displayMonth = parsedMonth?.getDisplayName(TextStyle.FULL, currentLocale)
+                                ?.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(currentLocale) else ch.toString() }
+                                ?: monthKey
+                            Text(
+                                text = "$displayMonth $year",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Hero "Now / Up Next" Card (Material 3 Expressive focal point)
+            if (heroInfo != null) {
+                HeroNowCard(
+                    heroInfo = heroInfo,
+                    category = categories.find { it.id == heroInfo.task.categoryId },
+                    onCardClick = {
+                        navController.navigate(Screen.TaskDetail.createRoute(heroInfo.task.id, null))
+                    },
+                    onFocusClick = {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.home_focus_coming_soon))
+                        }
+                    },
+                    onShift15Min = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        coroutineScope.launch {
+                            val count = viewModel.shiftScheduleFromTask(heroInfo.task.id, 15L)
+                            if (count > 0) {
+                                snackbarHostState.showSnackbar(context.getString(R.string.home_shift_done, count))
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            } else if (activeTaskCount > 0) {
+                DayProgressPill(
+                    progress = animatedProgress,
+                    completedCount = completedTaskCount,
+                    totalCount = activeTaskCount,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+
+            // Compact tonal badges for overdue tasks and day notes
+            if (overdueTasks.isNotEmpty() || notes.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    dayNames.forEachIndexed { index, label ->
-                        val isWeekend = index >= 5
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isWeekend) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Kalendar(
-                    currentDay = selectedLocalDate.toKotlinLocalDate(),
-                    kalendarType = KalendarType.Firey,
-                    showLabel = false,
-                    events = KalendarEvents(
-                        events = tasks.mapNotNull { task ->
-                            task.startDateTime?.toLocalDate()?.let { startDate ->
-                                KalendarEvent(
-                                    date = startDate.toKotlinLocalDate(),
-                                    eventName = task.title
+                    if (overdueTasks.isNotEmpty()) {
+                        Surface(
+                            onClick = { navController.navigate(Screen.OverdueTasks.route) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.overdue_count, overdueTasks.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
                         }
-                    ),
-                    kalendarColors = KalendarColors.default(),
-                    daySelectionMode = DaySelectionMode.Single,
-                    onDayClick = { date, _ ->
-                        viewModel.updateSelectedDate(date.toJavaLocalDate().atStartOfDay())
-                        showCalendar = false
-                    },
-                    headerContent = { monthName, year ->
-                        val currentLocale = remember(context) { 
-                            val appLocales = AppCompatDelegate.getApplicationLocales()
-                            if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
-                        }
-                        
-                        val monthKey = when (monthName) {
-                            is Enum<*> -> monthName.name
-                            else -> monthName.toString()
-                        }
-                        val parsedMonth = runCatching {
-                            java.time.Month.valueOf(monthKey.uppercase(Locale.ROOT))
-                        }.getOrNull()
-                        val displayMonth = parsedMonth?.getDisplayName(TextStyle.FULL, currentLocale)
-                            ?.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(currentLocale) else ch.toString() }
-                            ?: monthKey
-                        Text(
-                            text = "$displayMonth $year",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
                     }
-                )
-            }
-            
-            LinearProgressIndicator(
-                progress = dailyProgress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                 if (overdueTasks.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.overdue_count, overdueTasks.size),
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable { navController.navigate(Screen.OverdueTasks.route) }
-                    )
-                }
-                if (notes.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.today_notes_count, notes.size),
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.clickable {
-                            navController.navigate(Screen.Notes.createRoute(selectedLocalDate.toString()))
+                    if (notes.isNotEmpty()) {
+                        Surface(
+                            onClick = { navController.navigate(Screen.Notes.createRoute(selectedLocalDate.toString())) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.today_notes_count, notes.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
-            
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
+
+            // Timeline canvas
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 VerticalTimeline(
                     tasks = tasks,
                     categories = categories,
                     selectedDate = selectedLocalDate,
+                    currentDateTime = currentDateTime,
                     onTaskClick = { task ->
                         navController.navigate(Screen.TaskDetail.createRoute(task.id, null))
                     },
@@ -410,6 +395,11 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                     },
                     onDelete = { task -> viewModel.deleteTask(task.id) },
                     onCancel = { task -> viewModel.cancelTask(task.id) },
+                    onFocusClick = {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.home_focus_coming_soon))
+                        }
+                    },
                     onAddTask = { hour ->
                         val startTime = LocalTime.of(hour, 0)
                         val endTime = if (hour == 23) null else startTime.plusHours(1)
@@ -427,6 +417,50 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
         }
     }
 
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedLocalDate
+                .atStartOfDay(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        )
+        val localizedContext = remember(context, currentLocale) {
+            val config = Configuration(context.resources.configuration)
+            config.setLocale(currentLocale)
+            context.createConfigurationContext(config)
+        }
+        val localizedConfiguration = remember(localizedContext) { localizedContext.resources.configuration }
+
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        val selected = java.time.Instant.ofEpochMilli(it)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .toLocalDate()
+                        viewModel.updateSelectedDate(selected.atStartOfDay())
+                    }
+                    showDatePicker = false
+                }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        ) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfiguration
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
+    }
+
     if (showRecurringActionDialog && recurringDialogState != null) {
         val state = recurringDialogState!!
         val isDelete = state.actionType == RecurringActionType.DELETE
@@ -436,7 +470,10 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                 viewModel.dismissRecurringActionDialog()
             },
             title = {
-                Text(if (isDelete) stringResource(R.string.recurring_action_delete_title) else stringResource(R.string.recurring_action_cancel_title))
+                Text(
+                    if (isDelete) stringResource(R.string.recurring_action_delete_title)
+                    else stringResource(R.string.recurring_action_cancel_title)
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -475,57 +512,498 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
 }
 
 @Composable
-private fun VerticalTimeline(
-    tasks: List<com.dailyflow.app.data.model.Task>,
-    categories: List<com.dailyflow.app.data.model.Category>,
+private fun DayHeaderBar(
     selectedDate: LocalDate,
-    onTaskClick: (com.dailyflow.app.data.model.Task) -> Unit,
-    onToggle: (com.dailyflow.app.data.model.Task, Boolean) -> Unit,
-    onDelete: (com.dailyflow.app.data.model.Task) -> Unit,
-    onCancel: (com.dailyflow.app.data.model.Task) -> Unit,
-    onAddTask: (Int) -> Unit,
+    isToday: Boolean,
+    progressPercent: Int,
+    completedCount: Int,
+    totalCount: Int,
+    showCalendar: Boolean,
+    locale: Locale,
+    onDateClick: () -> Unit,
+    onTodayClick: () -> Unit,
+    onToggleCalendar: () -> Unit,
+    onExportPlan: () -> Unit
 ) {
-    val hourHeight = 64.dp
+    val dateTitle = remember(selectedDate, locale) {
+        selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+    }
+    val dayOfWeek = remember(selectedDate, locale) {
+        selectedDate.dayOfWeek
+            .getDisplayName(TextStyle.FULL, locale)
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onDateClick)
+                .padding(vertical = 2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = dateTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isToday) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+            val subtitle = if (totalCount > 0) {
+                "$dayOfWeek · ${stringResource(R.string.home_day_progress_percent, progressPercent)}"
+            } else {
+                dayOfWeek
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (!isToday) {
+            FilledTonalButton(
+                onClick = onTodayClick,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(34.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.home_today_button),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+        } else if (totalCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = stringResource(R.string.home_tasks_count_badge, completedCount, totalCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        IconButton(onClick = onToggleCalendar) {
+            Icon(
+                imageVector = if (showCalendar) Icons.Default.ExpandLess else Icons.Default.CalendarMonth,
+                contentDescription = if (showCalendar) stringResource(R.string.collapse_calendar) else stringResource(R.string.expand_calendar),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        var menuExpanded by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.menu),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_daily_plan)) },
+                    onClick = {
+                        menuExpanded = false
+                        onExportPlan()
+                    },
+                    leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekStripBar(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    datesWithTasks: Set<LocalDate>,
+    locale: Locale,
+    onSelectDate: (LocalDate) -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit
+) {
+    val weekStart = remember(selectedDate) {
+        selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    }
+    val weekDays = remember(weekStart) {
+        (0L..6L).map { weekStart.plusDays(it) }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onPreviousWeek,
+            modifier = Modifier.size(30.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = stringResource(R.string.previous_day),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            weekDays.forEach { day ->
+                val isSelected = day == selectedDate
+                val isDayToday = day == today
+                val hasTasks = day in datesWithTasks
+                val dayLabel = remember(day, locale) {
+                    day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                        .take(2)
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                }
+
+                val bgColor = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    isDayToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    else -> Color.Transparent
+                }
+                val textColor = when {
+                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                    isDayToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(bgColor)
+                        .then(
+                            if (isDayToday && !isSelected) {
+                                Modifier.border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable { onSelectDate(day) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = if (isSelected) 0.9f else 0.65f)
+                    )
+                    Text(
+                        text = day.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected || isDayToday) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    !hasTasks -> Color.Transparent
+                                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            )
+                    )
+                }
+            }
+        }
+
+        IconButton(
+            onClick = onNextWeek,
+            modifier = Modifier.size(30.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.next_day),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroNowCard(
+    heroInfo: HeroTaskInfo,
+    category: Category?,
+    onCardClick: () -> Unit,
+    onFocusClick: () -> Unit,
+    onShift15Min: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val timeRange = remember(heroInfo.task.startDateTime, heroInfo.task.endDateTime) {
+        val start = heroInfo.task.startDateTime?.format(timeFormatter) ?: ""
+        val end = heroInfo.task.endDateTime?.format(timeFormatter)
+        if (end != null) "$start–$end" else start
+    }
+
+    val badgeLabel = if (heroInfo.isActiveNow) {
+        stringResource(R.string.home_now_badge)
+    } else {
+        stringResource(R.string.home_next_badge)
+    }
+
+    val countdownText = if (heroInfo.isActiveNow) {
+        stringResource(R.string.home_remaining_minutes, heroInfo.remainingMinutes.toInt())
+    } else {
+        val mins = heroInfo.startsInMinutes
+        if (mins >= 60) {
+            stringResource(R.string.home_starts_in_hours, (mins / 60).toInt(), (mins % 60).toInt())
+        } else {
+            stringResource(R.string.home_starts_in_minutes, mins.toInt())
+        }
+    }
+
+    val containerBrush = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.secondaryContainer
+        )
+    )
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(onClick = onCardClick),
+        shape = RoundedCornerShape(26.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+    ) {
+        Column(
+            modifier = Modifier
+                .background(containerBrush)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "$badgeLabel · $timeRange",
+                        style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = countdownText,
+                        style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = heroInfo.task.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (heroInfo.isActiveNow) {
+                LinearProgressIndicator(
+                    progress = { heroInfo.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = category?.name ?: "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onShift15Min,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.home_shift_15m),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+
+                    Button(
+                        onClick = onFocusClick,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.home_focus_action),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayProgressPill(
+    progress: Float,
+    completedCount: Int,
+    totalCount: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            Text(
+                text = "$completedCount/$totalCount",
+                style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerticalTimeline(
+    tasks: List<Task>,
+    categories: List<Category>,
+    selectedDate: LocalDate,
+    currentDateTime: LocalDateTime,
+    onTaskClick: (Task) -> Unit,
+    onToggle: (Task, Boolean) -> Unit,
+    onDelete: (Task) -> Unit,
+    onCancel: (Task) -> Unit,
+    onFocusClick: (Task) -> Unit,
+    onAddTask: (Int) -> Unit
+) {
+    val hourHeight = 72.dp
     val scrollState = rememberScrollState()
     val dayStart = remember(selectedDate) { selectedDate.atStartOfDay() }
     val dayEnd = dayStart.plusDays(1)
 
-    val currentDateTime by produceState(initialValue = LocalDateTime.now()) {
-        while (true) {
-            value = LocalDateTime.now()
-            delay(60_000L)
-        }
-    }
-
     val isToday = selectedDate == currentDateTime.toLocalDate()
     val currentHour = currentDateTime.hour
 
-    // Вычисляем список видимых часов (исключаем прошедшие пустые слоты для текущего дня)
-    // Используем tasks напрямую, чтобы избежать циклической зависимости
-    val visibleHours = remember(selectedDate, currentHour, tasks.size, isToday) {
+    val visibleHours = remember(selectedDate, currentHour, tasks, isToday) {
         val localDayStart = selectedDate.atStartOfDay()
         val localDayEnd = localDayStart.plusDays(1)
         (0..23).filter { hour ->
             if (!isToday || hour >= currentHour) {
-                true // Показываем все будущие часы и текущий час
+                true
             } else {
-                // Для прошедших часов проверяем, есть ли задачи
                 val hourStart = localDayStart.plusHours(hour.toLong())
                 val hourEnd = if (hour == 23) localDayEnd else hourStart.plusHours(1)
-                val hasTasks = tasks.any { task ->
+                tasks.any { task ->
                     val start = task.startDateTime
                     start != null && start >= hourStart && start < hourEnd
                 }
-                hasTasks // Показываем только если есть задачи
             }
         }
     }
 
     data class TimelineTask(
-        val task: com.dailyflow.app.data.model.Task,
+        val task: Task,
         val effectiveStart: LocalDateTime,
         val effectiveEnd: LocalDateTime,
-        val color: Color
+        val color: Color?
     )
 
     val rawTimelineTasks = tasks.mapNotNull { task ->
@@ -534,16 +1012,17 @@ private fun VerticalTimeline(
         if (end <= dayStart || start >= dayEnd) return@mapNotNull null
         val adjustedStart = if (start.isBefore(dayStart)) dayStart else start
         val adjustedEnd = if (end.isAfter(dayEnd)) dayEnd else end
-        val categoryColor = categories.find { it.id == task.categoryId }?.color?.let { Color(android.graphics.Color.parseColor(it)) }
-            ?: Color.White
+        val categoryColor = categories.find { it.id == task.categoryId }?.color?.let {
+            runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
+        }
         TimelineTask(task, adjustedStart, adjustedEnd, categoryColor)
     }.sortedBy { it.effectiveStart }
 
     data class TimelineTaskSlot(
-        val task: com.dailyflow.app.data.model.Task,
+        val task: Task,
         val effectiveStart: LocalDateTime,
         val effectiveEnd: LocalDateTime,
-        val color: Color,
+        val color: Color?,
         val slotIndex: Int,
         var parallelCount: Int
     )
@@ -560,26 +1039,29 @@ private fun VerticalTimeline(
         slottedTasks.add(slotted)
     }
 
-    val totalVisibleHours = visibleHours.size
+    val totalVisibleHours = visibleHours.size.coerceAtLeast(1)
     val totalHeight = hourHeight * totalVisibleHours
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = totalHeight)
+            .fillMaxSize()
             .verticalScroll(scrollState)
+            .padding(bottom = 88.dp)
     ) {
         Row(
             modifier = Modifier
                 .height(totalHeight)
                 .fillMaxWidth()
+                .padding(start = 8.dp, end = 12.dp)
         ) {
+            // Left time axis
             Column(
                 modifier = Modifier
-                    .width(64.dp)
+                    .width(52.dp)
                     .fillMaxHeight()
             ) {
                 visibleHours.forEach { hour ->
+                    val isCurrentHour = isToday && hour == currentHour
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -588,16 +1070,21 @@ private fun VerticalTimeline(
                     ) {
                         Text(
                             text = String.format(Locale.getDefault(), "%02d:00", hour),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, end = 4.dp)
+                            style = TabularTimeTextStyle.copy(
+                                fontWeight = if (isCurrentHour) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isCurrentHour) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            },
+                            modifier = Modifier.padding(top = 2.dp, end = 8.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
+            // Right timeline canvas
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
@@ -611,7 +1098,6 @@ private fun VerticalTimeline(
                 val slotHeightPx = with(density) { slotHeight.toPx() }
                 var autoScrolled by remember(selectedDate) { mutableStateOf(false) }
 
-                // Вычисляем смещение для скрытых слотов (сколько часов скрыто до первого видимого)
                 val firstVisibleHour = visibleHours.firstOrNull() ?: 0
                 val hiddenHoursBeforeFirst = firstVisibleHour
 
@@ -619,9 +1105,10 @@ private fun VerticalTimeline(
                     if (!autoScrolled && maxHeight > 0.dp) {
                         if (selectedDate == currentDateTime.toLocalDate()) {
                             val minutes = currentDateTime.hour * 60 + currentDateTime.minute
-                            // Учитываем смещение из-за скрытых слотов
                             val adjustedMinutes = minutes - (hiddenHoursBeforeFirst * 60)
-                            val targetPx = (minuteHeightPx * adjustedMinutes.coerceAtLeast(0) - slotHeightPx).toInt().coerceAtLeast(0)
+                            val targetPx = (minuteHeightPx * adjustedMinutes.coerceAtLeast(0) - slotHeightPx * 0.5f)
+                                .toInt()
+                                .coerceAtLeast(0)
                             scrollState.scrollTo(targetPx)
                         } else {
                             scrollState.scrollTo(0)
@@ -630,60 +1117,51 @@ private fun VerticalTimeline(
                     }
                 }
 
+                // Hour background lanes
                 Column(modifier = Modifier.matchParentSize()) {
                     visibleHours.forEach { hour ->
                         val hourStart = dayStart.plusHours(hour.toLong())
                         val hourEnd = if (hour == 23) dayEnd else hourStart.plusHours(1)
-                        // Проверяем, есть ли задачи, которые полностью занимают этот час
-                        // Задача считается занимающей слот, если она начинается в этом часе
-                        val occupiedTasks = slottedTasks.filter { 
-                            val taskStart = it.effectiveStart
-                            // Задача занимает слот, если она начинается в этом часе
-                            taskStart >= hourStart && taskStart < hourEnd
+                        val occupied = slottedTasks.any {
+                            it.effectiveStart < hourEnd && it.effectiveEnd > hourStart
                         }
-                        val occupied = occupiedTasks.isNotEmpty()
-                        
-                        val slotColor = occupiedTasks.firstOrNull()?.color
-                        HourSlotBox(
+
+                        HourSlotLane(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(slotHeight),
-                            showAdd = !occupied,
+                            showAddHint = !occupied,
                             hour = hour,
                             outlineColor = outlineColor,
-                            slotColor = slotColor,
-                            isCurrent = selectedDate == currentDateTime.toLocalDate() && currentDateTime.hour == hour,
+                            isCurrent = isToday && currentHour == hour,
                             onAddTask = onAddTask
                         )
                     }
                 }
 
+                // Task cards positioned proportionally
                 slottedTasks.forEach { item ->
                     val taskHour = item.effectiveStart.hour
-                    // Показываем задачу только если она начинается в видимом часе
-                    if (!visibleHours.contains(taskHour)) {
-                        return@forEach
-                    }
-                    
+                    if (!visibleHours.contains(taskHour)) return@forEach
+
                     val startMinutes = Duration.between(dayStart, item.effectiveStart).toMinutes().coerceAtLeast(0).toInt()
-                    // Вычисляем смещение: сколько минут в скрытых слотах до начала задачи
                     val hiddenMinutesBeforeTask = (0 until taskHour).sumOf { hiddenHour ->
                         if (visibleHours.contains(hiddenHour)) 0L else 60L
                     }.toInt()
                     val adjustedStartMinutes = startMinutes - hiddenMinutesBeforeTask
                     val durationMinutes = Duration.between(item.effectiveStart, item.effectiveEnd).toMinutes().coerceAtLeast(15).toInt()
                     val topOffset = minuteHeight * adjustedStartMinutes.coerceAtLeast(0).toFloat()
-                    val height = (minuteHeight * durationMinutes.toFloat()).coerceAtLeast(48.dp)
+                    val cardHeight = (minuteHeight * durationMinutes.toFloat()).coerceAtLeast(52.dp)
                     val category = categories.find { it.id == item.task.categoryId }
                     val width = maxWidth / item.parallelCount
                     val xOffset = width * item.slotIndex
-                    
+
                     Box(
                         modifier = Modifier
                             .width(width)
                             .offset(x = xOffset, y = topOffset)
-                            .height(height)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .height(cardHeight)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         SwipeableTaskCard(
                             task = item.task,
@@ -692,7 +1170,38 @@ private fun VerticalTimeline(
                             onToggle = { isCompleted -> onToggle(item.task, isCompleted) },
                             onDelete = { onDelete(item.task) },
                             onCancel = { onCancel(item.task) },
-                            modifier = Modifier.fillMaxSize(),
+                            onFocusClick = { onFocusClick(item.task) },
+                            isTimelineCompact = durationMinutes <= 40 || item.parallelCount > 1,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                // Live Current-Time Indicator line
+                if (isToday && visibleHours.contains(currentHour)) {
+                    val hiddenMinutesBeforeNow = (0 until currentHour).sumOf { hiddenHour ->
+                        if (visibleHours.contains(hiddenHour)) 0L else 60L
+                    }.toInt()
+                    val nowMinutes = currentHour * 60 + currentDateTime.minute - hiddenMinutesBeforeNow
+                    val lineOffset = minuteHeight * nowMinutes.coerceAtLeast(0).toFloat()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset(y = lineOffset - 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
                         )
                     }
                 }
@@ -702,40 +1211,54 @@ private fun VerticalTimeline(
 }
 
 @Composable
-private fun HourSlotBox(
+private fun HourSlotLane(
     modifier: Modifier,
-    showAdd: Boolean,
+    showAddHint: Boolean,
     hour: Int,
     outlineColor: Color,
-    slotColor: Color?,
     isCurrent: Boolean,
-    onAddTask: (Int) -> Unit,
+    onAddTask: (Int) -> Unit
 ) {
-    val baseColor = slotColor?.copy(alpha = 0.25f) ?: Color.Transparent
-    val highlightOverlay = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent
-    val baseModifier = modifier
-        .padding(vertical = 3.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .background(baseColor)
-
-    if (showAdd) {
-        Box(
-            modifier = baseModifier
-                .border(1.dp, outlineColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                .clickable { onAddTask(hour) },
-        contentAlignment = Alignment.Center
-    ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = stringResource(R.string.add_task),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
+    val currentTint = if (isCurrent) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
     } else {
+        Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .background(currentTint)
+            .then(if (showAddHint) Modifier.clickable { onAddTask(hour) } else Modifier)
+    ) {
+        // Subtle top hour divider
         Box(
-            modifier = baseModifier
-                .background(highlightOverlay)
-                .border(1.dp, outlineColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(outlineColor.copy(alpha = if (isCurrent) 0.55f else 0.3f))
+                .align(Alignment.TopStart)
         )
+
+        if (showAddHint) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.add_task),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = stringResource(R.string.home_free_slot_hint, hour),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                )
+            }
+        }
     }
 }

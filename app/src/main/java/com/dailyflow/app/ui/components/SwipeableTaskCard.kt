@@ -1,48 +1,41 @@
 package com.dailyflow.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.DismissDirection
-import androidx.compose.material.DismissValue
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Icon
-import androidx.compose.material.SwipeToDismiss
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.rememberDismissState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.*
-import com.dailyflow.app.ui.theme.HighPriorityColor
-import com.dailyflow.app.ui.theme.LowPriorityColor
-import com.dailyflow.app.ui.theme.MediumPriorityColor
-import com.dailyflow.app.ui.theme.OverdueColor
+import com.dailyflow.app.ui.theme.*
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeableTaskCard(
     task: Task,
@@ -51,119 +44,105 @@ fun SwipeableTaskCard(
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocusClick: (() -> Unit)? = null,
+    isTimelineCompact: Boolean = false
 ) {
-    // Используем key для пересоздания dismissState при изменении статуса задачи
+    val haptics = LocalHapticFeedback.current
+
     key("${task.id}_${task.status}") {
-        val dismissState = rememberDismissState(
-            confirmStateChange = { dismissValue ->
-                val isCompleted = task.status == TaskStatus.COMPLETED
-                when (dismissValue) {
-                    DismissValue.DismissedToEnd -> {
-                        // Свайп вправо - выполнить задачу (PENDING -> COMPLETED)
+        val isCompleted = task.status == TaskStatus.COMPLETED
+        val dismissState = rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                when (value) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
                         if (!isCompleted) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle(true)
                         }
-                        false // Не подтверждаем dismiss, чтобы карточка вернулась в исходное положение
+                        false
                     }
-                    DismissValue.DismissedToStart -> {
-                        // Свайп влево - вернуть в работу (COMPLETED -> PENDING)
+                    SwipeToDismissBoxValue.EndToStart -> {
                         if (isCompleted) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle(false)
                         }
-                        false // Не подтверждаем dismiss, чтобы карточка вернулась в исходное положение
+                        false
                     }
-                    else -> false
+                    SwipeToDismissBoxValue.Settled -> false
                 }
-            }
+            },
+            positionalThreshold = { totalDistance -> totalDistance * 0.3f }
         )
 
-        // Сбрасываем состояние после действия с задержкой для завершения анимации
-        LaunchedEffect(dismissState.currentValue) {
-            if (dismissState.currentValue != DismissValue.Default) {
-                kotlinx.coroutines.delay(350) // Задержка для завершения анимации
-                dismissState.reset()
-            }
-        }
+        SwipeToDismissBox(
+            state = dismissState,
+            modifier = modifier.clip(RoundedCornerShape(18.dp)),
+            enableDismissFromStartToEnd = !isCompleted,
+            enableDismissFromEndToStart = isCompleted,
+            backgroundContent = {
+                val direction = dismissState.dismissDirection
+                val targetColor = when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> CompletedColor.copy(alpha = 0.85f)
+                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+                    SwipeToDismissBoxValue.Settled -> Color.Transparent
+                }
+                val bgColor by animateColorAsState(targetValue = targetColor, label = "swipe_bg")
+                val alignment = if (direction == SwipeToDismissBoxValue.EndToStart) {
+                    Alignment.CenterEnd
+                } else {
+                    Alignment.CenterStart
+                }
+                val icon = if (direction == SwipeToDismissBoxValue.EndToStart) {
+                    Icons.AutoMirrored.Filled.Undo
+                } else {
+                    Icons.Default.Check
+                }
+                val label = if (direction == SwipeToDismissBoxValue.EndToStart) {
+                    stringResource(R.string.task_status_pending)
+                } else {
+                    stringResource(R.string.task_status_completed)
+                }
 
-        SwipeableTaskCardContent(
-            task = task,
-            category = category,
-            onClick = onClick,
-            onToggle = onToggle,
-            onDelete = onDelete,
-            onCancel = onCancel,
-            dismissState = dismissState,
-            modifier = modifier
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bgColor)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = alignment
+                ) {
+                    if (direction != SwipeToDismissBoxValue.Settled) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(icon, contentDescription = label, tint = Color.White)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            },
+            content = {
+                TaskCard(
+                    task = task,
+                    category = category,
+                    onClick = onClick,
+                    onToggle = onToggle,
+                    onDelete = onDelete,
+                    onCancel = onCancel,
+                    onFocusClick = onFocusClick,
+                    isTimelineCompact = isTimelineCompact,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         )
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
-@Composable
-private fun SwipeableTaskCardContent(
-    task: Task,
-    category: Category?,
-    onClick: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-    onDelete: () -> Unit,
-    onCancel: () -> Unit,
-    dismissState: androidx.compose.material.DismissState,
-    modifier: Modifier = Modifier
-) {
-    SwipeToDismiss(
-        state = dismissState,
-        directions = setOf(DismissDirection.StartToEnd, DismissDirection.EndToStart),
-        background = {
-            val direction = dismissState.dismissDirection ?: return@SwipeToDismiss
-            val isCompleted = task.status == TaskStatus.COMPLETED
-
-            val (backgroundColor, icon, text) = when (direction) {
-                DismissDirection.StartToEnd -> Triple(
-                    if (!isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent,
-                    Icons.Default.Check,
-                    stringResource(R.string.task_status_completed)
-                )
-                DismissDirection.EndToStart -> Triple(
-                    if (isCompleted) MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f) else Color.Transparent,
-                    Icons.AutoMirrored.Filled.Undo,
-                    stringResource(R.string.task_status_pending)
-                )
-            }
-
-            val alignment = when (direction) {
-                DismissDirection.StartToEnd -> Alignment.CenterStart
-                DismissDirection.EndToStart -> Alignment.CenterEnd
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(animateColorAsState(targetValue = backgroundColor, label = "").value)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = alignment
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(icon, contentDescription = text, tint = MaterialTheme.colorScheme.onPrimary)
-                    Text(text, color = MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-        },
-        dismissContent = {
-            TaskCard(
-                task = task,
-                category = category,
-                onClick = onClick,
-                onToggle = onToggle,
-                onDelete = onDelete,
-                onCancel = onCancel,
-                modifier = modifier
-            )
-        }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskCard(
     task: Task,
@@ -172,168 +151,277 @@ fun TaskCard(
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocusClick: (() -> Unit)? = null,
+    isTimelineCompact: Boolean = false
 ) {
-    val isOverdue = task.startDateTime?.isBefore(LocalDateTime.now()) == true && task.status == TaskStatus.PENDING
-    val priorityColor = when (task.priority) {
-        Priority.HIGH -> HighPriorityColor
-        Priority.MEDIUM -> MediumPriorityColor
-        Priority.LOW -> LowPriorityColor
-    }
+    val haptics = LocalHapticFeedback.current
+    val isCompleted = task.status == TaskStatus.COMPLETED
     val isCancelled = task.status == TaskStatus.CANCELLED
-    val statusColor = when (task.status) {
-        TaskStatus.COMPLETED -> Color(0xFF4CAF50)
-        TaskStatus.CANCELLED -> Color(0xFFE53935)
-        TaskStatus.PENDING -> MaterialTheme.colorScheme.secondary
+    val isOverdue = task.endDateTime?.isBefore(LocalDateTime.now()) == true && task.status == TaskStatus.PENDING
+
+    val parsedCategoryColor = remember(category?.color) {
+        category?.color?.let {
+            runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
+        }
+    }
+    val accentColor = when (task.status) {
+        TaskStatus.COMPLETED -> CompletedColor
+        TaskStatus.CANCELLED -> CancelledColor
+        TaskStatus.PENDING -> parsedCategoryColor ?: MaterialTheme.colorScheme.primary
     }
 
-    val baseContainerColor = when (task.status) {
-        TaskStatus.COMPLETED -> Color(0xFF4CAF50).copy(alpha = 0.12f)
-        TaskStatus.CANCELLED -> Color(0xFFE53935).copy(alpha = 0.12f)
-        TaskStatus.PENDING -> category?.color?.let { Color(android.graphics.Color.parseColor(it)) }?.copy(alpha = 0.2f)
-            ?: MaterialTheme.colorScheme.surfaceVariant
+    val containerColor = when (task.status) {
+        TaskStatus.COMPLETED -> CompletedColor.copy(alpha = 0.11f)
+        TaskStatus.CANCELLED -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+        TaskStatus.PENDING -> parsedCategoryColor?.copy(alpha = 0.12f)
+            ?: MaterialTheme.colorScheme.surfaceContainerLowest
     }
 
-    Card(
+    val borderColor = when {
+        isOverdue -> OverdueColor.copy(alpha = 0.45f)
+        task.status == TaskStatus.PENDING -> accentColor.copy(alpha = 0.25f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+
+    val checkScale by animateFloatAsState(
+        targetValue = if (isCompleted) 1.06f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "check_scale"
+    )
+
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val timeText = remember(task.startDateTime, task.endDateTime) {
+        if (task.startDateTime != null && task.endDateTime != null) {
+            "${task.startDateTime.format(timeFormatter)}–${task.endDateTime.format(timeFormatter)}"
+        } else {
+            task.startDateTime?.format(timeFormatter) ?: ""
+        }
+    }
+
+    Surface(
         modifier = modifier
-            .fillMaxSize()
-            .statusMarker(statusColor)
+            .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = baseContainerColor)
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        tonalElevation = if (task.status == TaskStatus.PENDING) 1.dp else 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 10.dp,
+                    end = 6.dp,
+                    top = if (isTimelineCompact) 6.dp else 10.dp,
+                    bottom = if (isTimelineCompact) 6.dp else 10.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            // Expressive left color accent pill
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(if (isTimelineCompact) 28.dp else 40.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accentColor)
+            )
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            // Main content
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isTimelineCompact) 2.dp else 4.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (task.priority == Priority.HIGH || task.priority == Priority.MEDIUM) {
-                            val starColor = when (task.priority) {
-                                Priority.HIGH -> HighPriorityColor
-                                Priority.MEDIUM -> Color(0xFFFFC107)
-                                else -> HighPriorityColor
-                            }
-                            Icon(
-                                Icons.Default.Star,
-                                "Важно",
-                                tint = starColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Text(
-                            text = task.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            textDecoration = if (task.status == TaskStatus.COMPLETED || isCancelled)
-                                TextDecoration.LineThrough else TextDecoration.None,
-                            color = if (task.status == TaskStatus.COMPLETED || isCancelled)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-                    val timeText = if (task.startDateTime != null && task.endDateTime != null) {
-                        "${task.startDateTime.format(timeFormatter)} - ${task.endDateTime.format(timeFormatter)}"
-                    } else {
-                        task.startDateTime?.format(timeFormatter) ?: ""
-                    }
-                    if (timeText.isNotEmpty()) {
-                        Text(
-                            text = timeText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Spacer(modifier = Modifier.width(0.dp))
-                        if (isOverdue) {
-                            Icon(Icons.Default.Warning, "Просрочено", tint = OverdueColor, modifier = Modifier.size(12.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        category?.let { cat ->
-                            Icon(
-                                getCategoryIcon(cat.icon),
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = Color(android.graphics.Color.parseColor(cat.color))
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = cat.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(android.graphics.Color.parseColor(cat.color))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (task.priority == Priority.HIGH && task.status == TaskStatus.PENDING) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
-                                .background(priorityColor, CircleShape)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(HighPriorityColor)
                         )
                     }
+                    Text(
+                        text = task.title,
+                        style = if (isTimelineCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = if (isTimelineCompact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (isCompleted || isCancelled) TextDecoration.LineThrough else TextDecoration.None,
+                        color = if (isCompleted || isCancelled) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
                 }
-                var showMenu by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Действия")
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
+
+                if (!isTimelineCompact || timeText.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(if (task.status == TaskStatus.COMPLETED) "Вернуть в работу" else "Отметить выполненной") },
-                            onClick = {
-                                onToggle(task.status != TaskStatus.COMPLETED)
-                                showMenu = false
-                            },
-                            leadingIcon = {
+                        if (timeText.isNotEmpty()) {
+                            Text(
+                                text = timeText,
+                                style = TabularTimeTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isOverdue) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = OverdueColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        if (!isTimelineCompact && category != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Icon(
-                                    if (task.status == TaskStatus.COMPLETED) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
-                                    contentDescription = null
+                                    imageVector = getCategoryIcon(category.icon),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = parsedCategoryColor ?: MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = parsedCategoryColor ?: MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        )
+                        }
+                    }
+                }
+            }
+
+            // Optional Focus quick-launch button for active/pending tasks
+            if (onFocusClick != null && task.status == TaskStatus.PENDING && !isTimelineCompact) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onFocusClick()
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = stringResource(R.string.home_focus_action),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Spring-animated completion checkbox
+            Box(
+                modifier = Modifier
+                    .scale(checkScale)
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isCompleted) CompletedColor else Color.Transparent)
+                    .border(
+                        width = 2.dp,
+                        color = if (isCompleted) CompletedColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(9.dp)
+                    )
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggle(!isCompleted)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // Overflow actions menu
+            var showMenu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.menu),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false }
+                ) {
+                    if (onFocusClick != null && task.status == TaskStatus.PENDING) {
                         DropdownMenuItem(
-                            text = { Text("Отменить") },
+                            text = { Text(stringResource(R.string.home_focus_action)) },
                             onClick = {
-                                onCancel()
                                 showMenu = false
+                                onFocusClick()
                             },
-                            leadingIcon = { Icon(Icons.Default.Cancel, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Удалить") },
-                            onClick = {
-                                onDelete()
-                                showMenu = false
-                            },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                            leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
                         )
                     }
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isCompleted) stringResource(R.string.task_return_to_pending)
+                                else stringResource(R.string.task_mark_done)
+                            )
+                        },
+                        onClick = {
+                            onToggle(!isCompleted)
+                            showMenu = false
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (isCompleted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
+                                contentDescription = null
+                            )
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.cancel)) },
+                        onClick = {
+                            onCancel()
+                            showMenu = false
+                        },
+                        leadingIcon = { Icon(Icons.Default.Cancel, contentDescription = null) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete)) },
+                        onClick = {
+                            onDelete()
+                            showMenu = false
+                        },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                    )
                 }
             }
         }
     }
 }
-
-private fun Modifier.statusMarker(color: Color): Modifier =
-    this.drawBehind {
-        drawRect(
-            color = color,
-            topLeft = androidx.compose.ui.geometry.Offset.Zero,
-            size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)
-        )
-    }
 
 private fun getCategoryIcon(iconName: String): ImageVector {
     return when (iconName) {
