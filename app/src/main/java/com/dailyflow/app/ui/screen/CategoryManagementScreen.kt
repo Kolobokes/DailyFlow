@@ -57,7 +57,7 @@ fun CategoryManagementScreen(navController: NavController, viewModel: CategoryMa
         }
     ) { paddingValues ->
         Column(modifier = Modifier
-            .padding(top = paddingValues.calculateTopPadding())
+            .padding(paddingValues)
             .padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = showArchived, onCheckedChange = { viewModel.toggleShowArchived(it) })

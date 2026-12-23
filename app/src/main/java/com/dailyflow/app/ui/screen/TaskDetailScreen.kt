@@ -287,6 +287,38 @@ fun TaskDetailScreen(
         )
     }
 
+    val triggerSaveTask: () -> Unit = {
+        coroutineScope.launch {
+            var finalEndDateTime = endDateTime
+            if (startDateTime != null && endDateTime != null && !endDateTime!!.isAfter(startDateTime)) {
+                finalEndDateTime = endDateTime!!.plusDays(1)
+            }
+
+            viewModel.saveTask(
+                title = title,
+                description = description,
+                categoryId = selectedCategory?.id,
+                startDateTime = startDateTime,
+                endDateTime = finalEndDateTime,
+                reminderEnabled = reminderEnabled,
+                reminderMinutes = reminderMinutes.toIntOrNull(),
+                priority = priority,
+                isRecurring = isRecurring,
+                recurrenceRule = buildRecurrenceRule(
+                    isRecurring = isRecurring,
+                    frequency = frequency,
+                    interval = interval.toIntOrNull() ?: 1,
+                    weeklyDays = weeklyDays,
+                    monthlyDayOfMonth = monthlyDayOfMonth,
+                    repeatEndType = repeatEndType,
+                    repeatEndDate = repeatEndDate,
+                    repeatOccurrenceCount = repeatOccurrenceCount.toIntOrNull()
+                ),
+                attachedFileName = attachedFileName
+            )
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -318,19 +350,52 @@ fun TaskDetailScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (!uiState.isLoading) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Button(
+                            onClick = triggerSaveTask,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.save),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                }
+            }
         }
     ) { paddingValues ->
         if (uiState.isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator()
             }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = paddingValues.calculateTopPadding())
+                    .padding(paddingValues)
                     .verticalScroll(contentScrollState)
-                    .imePadding()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -590,40 +655,6 @@ fun TaskDetailScreen(
                             Priority.HIGH -> Priority.LOW
                         }
                     })
-                }
-
-                Button(onClick = {
-                    coroutineScope.launch {
-                        var finalEndDateTime = endDateTime
-                        if (startDateTime != null && endDateTime != null && !endDateTime!!.isAfter(startDateTime)) {
-                            finalEndDateTime = endDateTime!!.plusDays(1)
-                        }
-
-                        viewModel.saveTask(
-                            title = title,
-                            description = description,
-                            categoryId = selectedCategory?.id,
-                            startDateTime = startDateTime,
-                            endDateTime = finalEndDateTime,
-                            reminderEnabled = reminderEnabled,
-                            reminderMinutes = reminderMinutes.toIntOrNull(),
-                            priority = priority,
-                            isRecurring = isRecurring,
-                            recurrenceRule = buildRecurrenceRule(
-                                isRecurring = isRecurring,
-                                frequency = frequency,
-                                interval = interval.toIntOrNull() ?: 1,
-                                weeklyDays = weeklyDays,
-                                monthlyDayOfMonth = monthlyDayOfMonth,
-                                repeatEndType = repeatEndType,
-                                repeatEndDate = repeatEndDate,
-                                repeatOccurrenceCount = repeatOccurrenceCount.toIntOrNull()
-                            ),
-                            attachedFileName = attachedFileName
-                        )
-                    }
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.save))
                 }
             }
         }
