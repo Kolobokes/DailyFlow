@@ -172,6 +172,9 @@ fun DailyFlowNavigation(
             composable(Screen.LanguageSelection.route) {
                 LanguageSelectionScreen(navController = navController)
             }
+            composable(Screen.CalendarSettings.route) {
+                CalendarSettingsScreen(navController = navController)
+            }
             composable(Screen.Analytics.route) {
                 AnalyticsScreen(navController = navController)
             }

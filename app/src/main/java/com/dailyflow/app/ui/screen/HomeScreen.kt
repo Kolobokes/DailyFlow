@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +39,19 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
 import com.dailyflow.app.R
+import com.dailyflow.app.calendar.CalendarSyncHelper
+import com.dailyflow.app.calendar.DeviceCalendarRepository
+import com.dailyflow.app.calendar.ExternalCalendarEvent
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.model.Task
@@ -100,6 +108,24 @@ fun HomeScreen(
     val dailyProgress by viewModel.dailyProgress.collectAsState()
     val focusState by viewModel.focusState.collectAsState()
     val defaultReminderMinutes by viewModel.defaultReminderMinutes.collectAsState()
+    val externalEvents by viewModel.externalEventsForSelectedDate.collectAsState()
+    val writableCalendars by viewModel.writableCalendars.collectAsState()
+    val calendarSyncSettings by viewModel.calendarSyncSettings.collectAsState()
+
+    val (allDayExternalEvents, timedExternalEvents) = remember(externalEvents) {
+        CalendarSyncHelper.splitAllDayAndTimedEvents(externalEvents)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshCalendarEvents()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var showCalendar by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -425,15 +451,65 @@ fun HomeScreen(
                 }
             }
 
+            // All-day Google Calendar events strip
+            if (allDayExternalEvents.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(allDayExternalEvents, key = { "${it.eventId}_${it.calendarId}" }) { event ->
+                        val eventColor = Color(event.color)
+                        Surface(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = eventColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, eventColor.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Event,
+                                    contentDescription = null,
+                                    tint = eventColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Timeline canvas
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 VerticalTimeline(
                     tasks = tasks,
+                    externalEvents = timedExternalEvents,
                     categories = categories,
                     selectedDate = selectedLocalDate,
                     currentDateTime = currentDateTime,
                     onTaskClick = { task ->
                         navController.navigate(Screen.TaskDetail.createRoute(task.id, null))
+                    },
+                    onExternalEventClick = { event ->
+                        runCatching {
+                            context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
+                        }
                     },
                     onToggle = { task, isCompleted ->
                         viewModel.toggleTaskCompletion(task.id, isCompleted)
@@ -459,8 +535,10 @@ fun HomeScreen(
             initialStartTime = quickAddInitialTime,
             categories = categories,
             defaultReminderMinutes = defaultReminderMinutes,
+            writableCalendars = writableCalendars,
+            defaultCalendarId = calendarSyncSettings.defaultExportCalendarId,
             onDismiss = { showQuickAdd = false },
-            onCreateTask = { title, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes ->
+            onCreateTask = { title, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId ->
                 viewModel.quickAddTask(
                     title = title,
                     startDateTime = startDt,
@@ -468,7 +546,8 @@ fun HomeScreen(
                     categoryId = categoryId,
                     priority = priority,
                     reminderEnabled = reminderEnabled,
-                    reminderMinutes = reminderMinutes
+                    reminderMinutes = reminderMinutes,
+                    externalCalendarId = externalCalendarId
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.quick_add_task_created))
@@ -1126,13 +1205,32 @@ private fun DayProgressPill(
     }
 }
 
+private sealed interface TimelineEntry {
+    val effectiveStart: LocalDateTime
+    val effectiveEnd: LocalDateTime
+
+    data class TaskEntry(
+        val task: Task,
+        override val effectiveStart: LocalDateTime,
+        override val effectiveEnd: LocalDateTime
+    ) : TimelineEntry
+
+    data class CalendarEntry(
+        val event: ExternalCalendarEvent,
+        override val effectiveStart: LocalDateTime,
+        override val effectiveEnd: LocalDateTime
+    ) : TimelineEntry
+}
+
 @Composable
 private fun VerticalTimeline(
     tasks: List<Task>,
+    externalEvents: List<ExternalCalendarEvent>,
     categories: List<Category>,
     selectedDate: LocalDate,
     currentDateTime: LocalDateTime,
     onTaskClick: (Task) -> Unit,
+    onExternalEventClick: (ExternalCalendarEvent) -> Unit,
     onToggle: (Task, Boolean) -> Unit,
     onDelete: (Task) -> Unit,
     onCancel: (Task) -> Unit,
@@ -1147,7 +1245,7 @@ private fun VerticalTimeline(
     val isToday = selectedDate == currentDateTime.toLocalDate()
     val currentHour = currentDateTime.hour
 
-    val visibleHours = remember(selectedDate, currentHour, tasks, isToday) {
+    val visibleHours = remember(selectedDate, currentHour, tasks, externalEvents, isToday) {
         val localDayStart = selectedDate.atStartOfDay()
         val localDayEnd = localDayStart.plusDays(1)
         (0..23).filter { hour ->
@@ -1156,52 +1254,53 @@ private fun VerticalTimeline(
             } else {
                 val hourStart = localDayStart.plusHours(hour.toLong())
                 val hourEnd = if (hour == 23) localDayEnd else hourStart.plusHours(1)
-                tasks.any { task ->
+                val hasTasks = tasks.any { task ->
                     val start = task.startDateTime
                     start != null && start >= hourStart && start < hourEnd
                 }
+                val hasEvents = externalEvents.any { event ->
+                    event.startDateTime >= hourStart && event.startDateTime < hourEnd
+                }
+                hasTasks || hasEvents
             }
         }
     }
 
-    data class TimelineTask(
-        val task: Task,
-        val effectiveStart: LocalDateTime,
-        val effectiveEnd: LocalDateTime,
-        val color: Color?
-    )
-
-    val rawTimelineTasks = tasks.mapNotNull { task ->
-        val start = task.startDateTime ?: return@mapNotNull null
-        val end = task.endDateTime ?: start.plusHours(1)
-        if (end <= dayStart || start >= dayEnd) return@mapNotNull null
-        val adjustedStart = if (start.isBefore(dayStart)) dayStart else start
-        val adjustedEnd = if (end.isAfter(dayEnd)) dayEnd else end
-        val categoryColor = categories.find { it.id == task.categoryId }?.color?.let {
-            runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
+    val rawEntries: List<TimelineEntry> = buildList {
+        tasks.forEach { task ->
+            val start = task.startDateTime ?: return@forEach
+            val end = task.endDateTime ?: start.plusHours(1)
+            if (end <= dayStart || start >= dayEnd) return@forEach
+            val adjustedStart = if (start.isBefore(dayStart)) dayStart else start
+            val adjustedEnd = if (end.isAfter(dayEnd)) dayEnd else end
+            add(TimelineEntry.TaskEntry(task, adjustedStart, adjustedEnd))
         }
-        TimelineTask(task, adjustedStart, adjustedEnd, categoryColor)
+        externalEvents.forEach { event ->
+            val start = event.startDateTime
+            val end = event.endDateTime
+            if (end <= dayStart || start >= dayEnd) return@forEach
+            val adjustedStart = if (start.isBefore(dayStart)) dayStart else start
+            val adjustedEnd = if (end.isAfter(dayEnd)) dayEnd else end
+            add(TimelineEntry.CalendarEntry(event, adjustedStart, adjustedEnd))
+        }
     }.sortedBy { it.effectiveStart }
 
-    data class TimelineTaskSlot(
-        val task: Task,
-        val effectiveStart: LocalDateTime,
-        val effectiveEnd: LocalDateTime,
-        val color: Color?,
+    data class SlottedEntry(
+        val entry: TimelineEntry,
         val slotIndex: Int,
         var parallelCount: Int
     )
 
-    val slottedTasks = mutableListOf<TimelineTaskSlot>()
-    val active = mutableListOf<TimelineTaskSlot>()
-    rawTimelineTasks.forEach { current ->
-        active.removeAll { it.effectiveEnd <= current.effectiveStart }
+    val slottedEntries = mutableListOf<SlottedEntry>()
+    val active = mutableListOf<SlottedEntry>()
+    rawEntries.forEach { current ->
+        active.removeAll { it.entry.effectiveEnd <= current.effectiveStart }
         val usedSlots = active.map { it.slotIndex }.toMutableSet()
         val nextSlot = generateSequence(0) { it + 1 }.first { it !in usedSlots }
-        val slotted = TimelineTaskSlot(current.task, current.effectiveStart, current.effectiveEnd, current.color, nextSlot, 1)
+        val slotted = SlottedEntry(current, nextSlot, 1)
         active.add(slotted)
         active.forEach { it.parallelCount = max(it.parallelCount, active.size) }
-        slottedTasks.add(slotted)
+        slottedEntries.add(slotted)
     }
 
     val totalVisibleHours = visibleHours.size.coerceAtLeast(1)
@@ -1287,8 +1386,8 @@ private fun VerticalTimeline(
                     visibleHours.forEach { hour ->
                         val hourStart = dayStart.plusHours(hour.toLong())
                         val hourEnd = if (hour == 23) dayEnd else hourStart.plusHours(1)
-                        val occupied = slottedTasks.any {
-                            it.effectiveStart < hourEnd && it.effectiveEnd > hourStart
+                        val occupied = slottedEntries.any {
+                            it.entry.effectiveStart < hourEnd && it.entry.effectiveEnd > hourStart
                         }
 
                         HourSlotLane(
@@ -1304,22 +1403,22 @@ private fun VerticalTimeline(
                     }
                 }
 
-                // Task cards positioned proportionally
-                slottedTasks.forEach { item ->
-                    val taskHour = item.effectiveStart.hour
-                    if (!visibleHours.contains(taskHour)) return@forEach
+                // Task & Calendar cards positioned proportionally
+                slottedEntries.forEach { slotted ->
+                    val entry = slotted.entry
+                    val entryHour = entry.effectiveStart.hour
+                    if (!visibleHours.contains(entryHour)) return@forEach
 
-                    val startMinutes = Duration.between(dayStart, item.effectiveStart).toMinutes().coerceAtLeast(0).toInt()
-                    val hiddenMinutesBeforeTask = (0 until taskHour).sumOf { hiddenHour ->
+                    val startMinutes = Duration.between(dayStart, entry.effectiveStart).toMinutes().coerceAtLeast(0).toInt()
+                    val hiddenMinutesBefore = (0 until entryHour).sumOf { hiddenHour ->
                         if (visibleHours.contains(hiddenHour)) 0L else 60L
                     }.toInt()
-                    val adjustedStartMinutes = startMinutes - hiddenMinutesBeforeTask
-                    val durationMinutes = Duration.between(item.effectiveStart, item.effectiveEnd).toMinutes().coerceAtLeast(15).toInt()
+                    val adjustedStartMinutes = startMinutes - hiddenMinutesBefore
+                    val durationMinutes = Duration.between(entry.effectiveStart, entry.effectiveEnd).toMinutes().coerceAtLeast(15).toInt()
                     val topOffset = minuteHeight * adjustedStartMinutes.coerceAtLeast(0).toFloat()
                     val cardHeight = (minuteHeight * durationMinutes.toFloat()).coerceAtLeast(52.dp)
-                    val category = categories.find { it.id == item.task.categoryId }
-                    val width = maxWidth / item.parallelCount
-                    val xOffset = width * item.slotIndex
+                    val width = maxWidth / slotted.parallelCount
+                    val xOffset = width * slotted.slotIndex
 
                     Box(
                         modifier = Modifier
@@ -1328,17 +1427,30 @@ private fun VerticalTimeline(
                             .height(cardHeight)
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
-                        SwipeableTaskCard(
-                            task = item.task,
-                            category = category,
-                            onClick = { onTaskClick(item.task) },
-                            onToggle = { isCompleted -> onToggle(item.task, isCompleted) },
-                            onDelete = { onDelete(item.task) },
-                            onCancel = { onCancel(item.task) },
-                            onFocusClick = { onFocusClick(item.task) },
-                            isTimelineCompact = durationMinutes <= 40 || item.parallelCount > 1,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        when (entry) {
+                            is TimelineEntry.TaskEntry -> {
+                                val category = categories.find { it.id == entry.task.categoryId }
+                                SwipeableTaskCard(
+                                    task = entry.task,
+                                    category = category,
+                                    onClick = { onTaskClick(entry.task) },
+                                    onToggle = { isCompleted -> onToggle(entry.task, isCompleted) },
+                                    onDelete = { onDelete(entry.task) },
+                                    onCancel = { onCancel(entry.task) },
+                                    onFocusClick = { onFocusClick(entry.task) },
+                                    isTimelineCompact = durationMinutes <= 40 || slotted.parallelCount > 1,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            is TimelineEntry.CalendarEntry -> {
+                                ExternalCalendarEventCard(
+                                    event = entry.event,
+                                    isCompact = durationMinutes <= 40 || slotted.parallelCount > 1,
+                                    onClick = { onExternalEventClick(entry.event) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1369,6 +1481,75 @@ private fun VerticalTimeline(
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalCalendarEventCard(
+    event: ExternalCalendarEvent,
+    isCompact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = Color(event.color)
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val timeText = "${event.startDateTime.format(timeFormatter)}–${event.endDateTime.format(timeFormatter)}"
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = if (isCompact) 5.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(if (isCompact) 24.dp else 36.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Event,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = event.title,
+                        style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!isCompact) {
+                    Text(
+                        text = if (event.calendarName.isNotBlank()) "$timeText · ${event.calendarName}" else timeText,
+                        style = TabularTimeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

@@ -3,6 +3,11 @@ package com.dailyflow.app.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailyflow.app.calendar.CalendarSyncHelper
+import com.dailyflow.app.calendar.CalendarSyncSettings
+import com.dailyflow.app.calendar.DeviceCalendar
+import com.dailyflow.app.calendar.DeviceCalendarRepository
+import com.dailyflow.app.calendar.ExternalCalendarEvent
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.ChecklistItem
 import com.dailyflow.app.data.model.Note
@@ -37,10 +42,41 @@ class HomeViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val exportManager: TextExportManager,
     private val focusTimerManager: FocusTimerManager,
-    private val settingsManager: SettingsManager
+    private val settingsManager: SettingsManager,
+    private val deviceCalendarRepository: DeviceCalendarRepository
 ) : ViewModel() {
 
+    private val _calendarRefreshTick = MutableStateFlow(0)
+
     val focusState: StateFlow<FocusSessionState> = focusTimerManager.state
+
+    val calendarSyncSettings: StateFlow<CalendarSyncSettings> = settingsManager.calendarSyncSettings
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = CalendarSyncSettings()
+        )
+
+    val writableCalendars: StateFlow<List<DeviceCalendar>> = combine(
+        calendarSyncSettings,
+        _calendarRefreshTick
+    ) { settings, _ -> settings }
+        .map { settings ->
+            if (settings.isEnabled && deviceCalendarRepository.hasWritePermission()) {
+                deviceCalendarRepository.getDeviceCalendars().filter { it.isWritable }
+            } else {
+                emptyList()
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    fun refreshCalendarEvents() {
+        _calendarRefreshTick.value = _calendarRefreshTick.value + 1
+    }
 
     val defaultReminderMinutes: StateFlow<Int> = settingsManager.defaultReminderMinutes
         .stateIn(
@@ -60,7 +96,8 @@ class HomeViewModel @Inject constructor(
         categoryId: String?,
         priority: Priority,
         reminderEnabled: Boolean,
-        reminderMinutes: Int?
+        reminderMinutes: Int?,
+        externalCalendarId: Long? = null
     ) {
         viewModelScope.launch {
             val now = LocalDateTime.now()
@@ -75,10 +112,12 @@ class HomeViewModel @Inject constructor(
                 reminderMinutes = if (reminderEnabled) reminderMinutes else null,
                 priority = priority,
                 status = TaskStatus.PENDING,
+                externalCalendarId = externalCalendarId,
                 createdAt = now,
                 updatedAt = now
             )
             taskRepository.insertTask(newTask)
+            refreshCalendarEvents()
         }
     }
 
@@ -142,6 +181,32 @@ class HomeViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { date ->
             taskRepository.getTasksForDateRange(date.atStartOfDay(), date.plusDays(1).atStartOfDay())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val externalEventsForSelectedDate: StateFlow<List<ExternalCalendarEvent>> = combine(
+        selectedDate.map { it.toLocalDate() }.distinctUntilChanged(),
+        calendarSyncSettings,
+        tasksForSelectedDate,
+        _calendarRefreshTick
+    ) { date, settings, tasks, _ ->
+        Triple(date, settings, tasks)
+    }
+        .map { (date, settings, tasks) ->
+            if (!settings.isEnabled || settings.selectedCalendarIds.isEmpty()) {
+                emptyList()
+            } else {
+                val raw = deviceCalendarRepository.getEventsForDateRange(
+                    start = date.atStartOfDay(),
+                    end = date.plusDays(1).atStartOfDay(),
+                    calendarIds = settings.selectedCalendarIds
+                )
+                CalendarSyncHelper.filterVisibleExternalEvents(raw, tasks)
+            }
         }
         .stateIn(
             scope = viewModelScope,

@@ -22,6 +22,8 @@ data class Task(
     val originalStartDateTime: LocalDateTime? = null,
     val sequenceNumber: Int? = null,
     val attachedFileUri: String? = null,
+    val externalCalendarId: Long? = null,
+    val externalCalendarEventId: Long? = null,
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )

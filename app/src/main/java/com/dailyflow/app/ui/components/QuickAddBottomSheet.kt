@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dailyflow.app.R
+import com.dailyflow.app.calendar.DeviceCalendar
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Priority
 import com.dailyflow.app.ui.theme.HighPriorityColor
@@ -58,6 +59,8 @@ fun QuickAddBottomSheet(
     initialStartTime: LocalTime,
     categories: List<Category>,
     defaultReminderMinutes: Int,
+    writableCalendars: List<DeviceCalendar> = emptyList(),
+    defaultCalendarId: Long? = null,
     onDismiss: () -> Unit,
     onCreateTask: (
         title: String,
@@ -66,7 +69,8 @@ fun QuickAddBottomSheet(
         categoryId: String?,
         priority: Priority,
         reminderEnabled: Boolean,
-        reminderMinutes: Int?
+        reminderMinutes: Int?,
+        externalCalendarId: Long?
     ) -> Unit,
     onCreateNote: (
         title: String,
@@ -99,6 +103,11 @@ fun QuickAddBottomSheet(
     var ignoreParsing by remember { mutableStateOf(false) }
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var selectedCalendarId by remember(defaultCalendarId, writableCalendars) {
+        mutableStateOf(
+            defaultCalendarId?.takeIf { id -> writableCalendars.any { it.id == id } }
+        )
+    }
     var priority by remember { mutableStateOf(Priority.LOW) }
     var reminderEnabled by remember { mutableStateOf(false) }
 
@@ -164,7 +173,8 @@ fun QuickAddBottomSheet(
                     selectedCategoryId,
                     priority,
                     reminderEnabled,
-                    if (reminderEnabled) defaultReminderMinutes else null
+                    if (reminderEnabled) defaultReminderMinutes else null,
+                    selectedCalendarId
                 )
             } else {
                 onCreateNote(
@@ -543,6 +553,50 @@ fun QuickAddBottomSheet(
                                 )
                             },
                             label = { Text(cat.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+
+            // Google Calendar placement selector (for Task mode)
+            if (mode == QuickAddMode.TASK && writableCalendars.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedCalendarId == null,
+                            onClick = { selectedCalendarId = null },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.quick_add_calendar_none)) }
+                        )
+                    }
+                    items(writableCalendars, key = { it.id }) { cal ->
+                        val isSelected = selectedCalendarId == cal.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedCalendarId = if (isSelected) null else cal.id },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(cal.color))
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = cal.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         )
                     }
                 }

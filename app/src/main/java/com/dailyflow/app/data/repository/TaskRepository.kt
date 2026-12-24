@@ -1,5 +1,6 @@
 package com.dailyflow.app.data.repository
 
+import com.dailyflow.app.calendar.DeviceCalendarRepository
 import com.dailyflow.app.data.dao.RecurringTemplateDao
 import com.dailyflow.app.data.dao.TaskDao
 import com.dailyflow.app.data.model.*
@@ -17,7 +18,8 @@ class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val recurringTemplateDao: RecurringTemplateDao,
     private val reminderScheduler: ReminderScheduler,
-    private val widgetUpdater: DailyFlowWidgetUpdater
+    private val widgetUpdater: DailyFlowWidgetUpdater,
+    private val deviceCalendarRepository: DeviceCalendarRepository
 ) {
     
     fun getAllActiveTasks(): Flow<List<Task>> = taskDao.getAllActiveTasks()
@@ -33,18 +35,24 @@ class TaskRepository @Inject constructor(
     suspend fun getTaskById(id: String): Task? = taskDao.getTaskById(id)
     
     suspend fun insertTask(task: Task) {
-        taskDao.insertTask(task)
-        applyReminder(task)
+        val synced = syncExternalCalendarForTask(task, previousTask = null)
+        taskDao.insertTask(synced)
+        applyReminder(synced)
         widgetUpdater.requestUpdate()
     }
     
     suspend fun updateTask(task: Task) {
-        taskDao.updateTask(task)
-        applyReminder(task)
+        val existing = taskDao.getTaskById(task.id)
+        val synced = syncExternalCalendarForTask(task, previousTask = existing)
+        taskDao.updateTask(synced)
+        applyReminder(synced)
         widgetUpdater.requestUpdate()
     }
     
     suspend fun deleteTask(task: Task) {
+        task.externalCalendarEventId?.let { eventId ->
+            deviceCalendarRepository.deleteEvent(eventId)
+        }
         taskDao.deleteTask(task)
         reminderScheduler.cancel(task.id)
         widgetUpdater.requestUpdate()
@@ -52,7 +60,13 @@ class TaskRepository @Inject constructor(
     
     suspend fun updateTaskStatus(id: String, status: TaskStatus) {
         taskDao.updateTaskStatus(id, status)
-        taskDao.getTaskById(id)?.let { applyReminder(it) }
+        taskDao.getTaskById(id)?.let { current ->
+            val synced = syncExternalCalendarForTask(current, previousTask = current)
+            if (synced.externalCalendarEventId != current.externalCalendarEventId) {
+                taskDao.updateTask(synced)
+            }
+            applyReminder(synced)
+        }
         widgetUpdater.requestUpdate()
     }
     
@@ -470,6 +484,46 @@ class TaskRepository @Inject constructor(
 
     private fun cancelReminders(taskIds: List<String>) {
         taskIds.forEach { reminderScheduler.cancel(it) }
+    }
+
+    private suspend fun syncExternalCalendarForTask(
+        task: Task,
+        previousTask: Task?
+    ): Task {
+        val targetCalendarId = task.externalCalendarId
+        val previousCalendarId = previousTask?.externalCalendarId
+        val previousEventId = previousTask?.externalCalendarEventId ?: task.externalCalendarEventId
+
+        val shouldExistInCalendar = targetCalendarId != null &&
+            task.startDateTime != null &&
+            task.status != TaskStatus.CANCELLED
+
+        if (!shouldExistInCalendar) {
+            if (previousEventId != null) {
+                deviceCalendarRepository.deleteEvent(previousEventId)
+            }
+            return task.copy(externalCalendarEventId = null)
+        }
+
+        // If user moved the task to a different Google calendar, delete the old event first
+        val reusableEventId = if (previousCalendarId != null && previousCalendarId != targetCalendarId) {
+            if (previousEventId != null) {
+                deviceCalendarRepository.deleteEvent(previousEventId)
+            }
+            null
+        } else {
+            previousEventId
+        }
+
+        val syncedEventId = deviceCalendarRepository.upsertEventForTask(
+            calendarId = targetCalendarId!!,
+            existingEventId = reusableEventId,
+            title = task.title,
+            description = task.description,
+            startDateTime = task.startDateTime!!,
+            endDateTime = task.endDateTime
+        )
+        return task.copy(externalCalendarEventId = syncedEventId)
     }
 }
 

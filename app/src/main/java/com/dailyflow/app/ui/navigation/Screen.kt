@@ -47,6 +47,7 @@ sealed class Screen(val route: String) {
     object OverdueTasks : Screen("overdue_tasks")
     object NotificationSettings : Screen("notification_settings")
     object LanguageSelection : Screen("language_selection")
+    object CalendarSettings : Screen("calendar_settings")
     object Focus : Screen("focus?taskId={taskId}") {
         fun createRoute(taskId: String? = null): String {
             return if (!taskId.isNullOrBlank()) "focus?taskId=$taskId" else "focus"

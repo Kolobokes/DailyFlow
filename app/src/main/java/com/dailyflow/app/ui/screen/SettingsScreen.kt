@@ -47,6 +47,7 @@ fun SettingsScreen(
     val privacyAccepted by viewModel.privacyAccepted.collectAsState()
     val currentLanguage by viewModel.currentLanguage.collectAsState()
     val appearance by viewModel.appearanceSettings.collectAsState()
+    val calendarSync by viewModel.calendarSyncSettings.collectAsState()
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
 
@@ -165,6 +166,17 @@ fun SettingsScreen(
                             title = stringResource(R.string.settings_notifications_title),
                             subtitle = stringResource(R.string.settings_notifications_subtitle),
                             onClick = { navController.navigate(Screen.NotificationSettings.route) }
+                        )
+
+                        SettingItem(
+                            icon = Icons.Default.CalendarMonth,
+                            title = stringResource(R.string.settings_calendar_title),
+                            subtitle = if (calendarSync.isEnabled) {
+                                stringResource(R.string.settings_calendar_subtitle_on, calendarSync.selectedCalendarIds.size)
+                            } else {
+                                stringResource(R.string.settings_calendar_subtitle_off)
+                            },
+                            onClick = { navController.navigate(Screen.CalendarSettings.route) }
                         )
 
                         SettingItem(

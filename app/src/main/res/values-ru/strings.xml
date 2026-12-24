@@ -396,4 +396,24 @@
     <string name="widget_next_label">ДАЛЕЕ</string>
     <string name="widget_focus_button">Фокус</string>
     <string name="widget_done_counter">%1$d/%2$d</string>
+
+    <!-- Google Calendar Integration -->
+    <string name="settings_calendar_title">Google Календарь</string>
+    <string name="settings_calendar_subtitle_off">Синхронизация выключена</string>
+    <string name="settings_calendar_subtitle_on">Вкл · календарей: %d</string>
+    <string name="calendar_sync_toggle_title">Включить интеграцию с календарём</string>
+    <string name="calendar_sync_toggle_subtitle">Показывать встречи на таймлайне и размещать задачи в выбранные Google-календари</string>
+    <string name="calendar_permission_title">Нужен доступ к календарям</string>
+    <string name="calendar_permission_message">Разрешите доступ к календарям устройства, чтобы отображать встречи Google Календаря и добавлять задачи в выбранные календари.</string>
+    <string name="calendar_grant_permission">Предоставить доступ</string>
+    <string name="calendar_visible_section_title">Календари на таймлайне</string>
+    <string name="calendar_visible_section_hint">Выберите один или несколько Google-календарей с любых аккаунтов на телефоне.</string>
+    <string name="calendar_default_export_title">Календарь по умолчанию для новых задач</string>
+    <string name="calendar_none_option">Не размещать в календаре</string>
+    <string name="calendar_read_only_badge">Только чтение</string>
+    <string name="calendar_no_calendars_found">На устройстве не найдено синхронизированных календарей</string>
+    <string name="calendar_refresh">Обновить список</string>
+    <string name="task_calendar_label">Google Календарь</string>
+    <string name="quick_add_calendar_none">Без календаря</string>
+    <string name="calendar_all_day_label">Весь день</string>
 </resources>

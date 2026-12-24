@@ -6,8 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dailyflow.app.calendar.CalendarSyncSettings
 import com.dailyflow.app.ui.theme.AppearanceSettings
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
@@ -28,6 +31,9 @@ class SettingsManager @Inject constructor(
     private val themePaletteKey = stringPreferencesKey("theme_palette")
     private val useDynamicColorKey = booleanPreferencesKey("use_dynamic_color")
     private val useAmoledDarkKey = booleanPreferencesKey("use_amoled_dark")
+    private val calendarSyncEnabledKey = booleanPreferencesKey("calendar_sync_enabled")
+    private val calendarSelectedIdsKey = stringSetPreferencesKey("calendar_selected_ids")
+    private val calendarDefaultExportIdKey = longPreferencesKey("calendar_default_export_id")
 
     val defaultReminderMinutes: Flow<Int> = context.settingsDataStore.data.map {
         it[defaultReminderMinutesKey] ?: 60
@@ -39,6 +45,17 @@ class SettingsManager @Inject constructor(
             palette = ThemePalette.fromKey(prefs[themePaletteKey]),
             useDynamicColor = prefs[useDynamicColorKey] ?: false,
             useAmoledDark = prefs[useAmoledDarkKey] ?: false
+        )
+    }
+
+    val calendarSyncSettings: Flow<CalendarSyncSettings> = context.settingsDataStore.data.map { prefs ->
+        val rawIds = prefs[calendarSelectedIdsKey] ?: emptySet()
+        val parsedIds = rawIds.mapNotNull { it.toLongOrNull() }.toSet()
+        val exportId = prefs[calendarDefaultExportIdKey]?.takeIf { it > 0L }
+        CalendarSyncSettings(
+            isEnabled = prefs[calendarSyncEnabledKey] ?: false,
+            selectedCalendarIds = parsedIds,
+            defaultExportCalendarId = exportId
         )
     }
 
@@ -69,6 +86,33 @@ class SettingsManager @Inject constructor(
     suspend fun setUseAmoledDark(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[useAmoledDarkKey] = enabled
+        }
+    }
+
+    suspend fun setCalendarSyncEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[calendarSyncEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setSelectedCalendarIds(ids: Set<Long>) {
+        context.settingsDataStore.edit {
+            it[calendarSelectedIdsKey] = ids.map { id -> id.toString() }.toSet()
+        }
+    }
+
+    suspend fun toggleSelectedCalendarId(id: Long) {
+        context.settingsDataStore.edit { prefs ->
+            val current = (prefs[calendarSelectedIdsKey] ?: emptySet()).toMutableSet()
+            val key = id.toString()
+            if (key in current) current.remove(key) else current.add(key)
+            prefs[calendarSelectedIdsKey] = current
+        }
+    }
+
+    suspend fun setDefaultExportCalendarId(calendarId: Long?) {
+        context.settingsDataStore.edit {
+            it[calendarDefaultExportIdKey] = calendarId ?: -1L
         }
     }
 }

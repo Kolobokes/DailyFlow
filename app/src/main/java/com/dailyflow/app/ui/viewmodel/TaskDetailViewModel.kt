@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailyflow.app.calendar.DeviceCalendar
+import com.dailyflow.app.calendar.DeviceCalendarRepository
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Priority
 import com.dailyflow.app.data.model.Task
@@ -47,7 +49,9 @@ data class TaskDetailUiState(
     val defaultReminderMinutes: Int = 60,
     val isRecurring: Boolean = false,
     val recurrenceRule: RecurrenceRule? = null,
-    val createdOccurrences: Int = 0
+    val createdOccurrences: Int = 0,
+    val writableCalendars: List<DeviceCalendar> = emptyList(),
+    val defaultExportCalendarId: Long? = null
 )
 
 @HiltViewModel
@@ -59,6 +63,7 @@ class TaskDetailViewModel @Inject constructor(
     private val exportManager: TextExportManager,
     private val fileStorageManager: FileStorageManager,
     private val settingsManager: SettingsManager,
+    private val deviceCalendarRepository: DeviceCalendarRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -84,6 +89,12 @@ class TaskDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val categories = categoryRepository.getTaskCategories().first()
+            val calSync = settingsManager.calendarSyncSettings.first()
+            val writableCalendars = if (calSync.isEnabled && deviceCalendarRepository.hasWritePermission()) {
+                deviceCalendarRepository.getDeviceCalendars().filter { it.isWritable }
+            } else {
+                emptyList()
+            }
             if (taskId != null) {
                 val task = taskRepository.getTaskById(taskId)
                 val template = task?.seriesId?.let { taskRepository.getRecurringTemplate(it) }
@@ -93,7 +104,9 @@ class TaskDetailViewModel @Inject constructor(
                     isNewTask = false,
                     isLoading = false,
                     isRecurring = task?.seriesId != null,
-                    recurrenceRule = template?.recurrenceRule
+                    recurrenceRule = template?.recurrenceRule,
+                    writableCalendars = writableCalendars,
+                    defaultExportCalendarId = calSync.defaultExportCalendarId
                 )
             } else {
                 val defaultDate = selectedDate?.let { LocalDate.parse(it) }
@@ -107,7 +120,9 @@ class TaskDetailViewModel @Inject constructor(
                     defaultDate = defaultDate,
                     defaultStartTime = defaultStartTime,
                     defaultEndTime = defaultEndTime,
-                    defaultReminderMinutes = defaultReminderMinutes
+                    defaultReminderMinutes = defaultReminderMinutes,
+                    writableCalendars = writableCalendars,
+                    defaultExportCalendarId = calSync.defaultExportCalendarId
                 )
             }
         }
@@ -137,7 +152,8 @@ class TaskDetailViewModel @Inject constructor(
         isRecurring: Boolean,
         recurrenceRule: RecurrenceRule?,
         scope: RecurrenceScope? = null,
-        attachedFileName: String? = null
+        attachedFileName: String? = null,
+        externalCalendarId: Long? = null
     ) {
         viewModelScope.launch {
             val needsExactAlarmPermission = reminderEnabled &&
@@ -185,7 +201,8 @@ class TaskDetailViewModel @Inject constructor(
                     reminderEnabled = reminderEnabled,
                     reminderMinutes = reminderMinutes,
                     priority = priority,
-                    attachedFileUri = attachedFileName
+                    attachedFileUri = attachedFileName,
+                    externalCalendarId = externalCalendarId
                 )
             } else {
                 _uiState.value.task!!.copy(
@@ -197,7 +214,8 @@ class TaskDetailViewModel @Inject constructor(
                     reminderEnabled = reminderEnabled,
                     reminderMinutes = reminderMinutes,
                     priority = priority,
-                    attachedFileUri = attachedFileName
+                    attachedFileUri = attachedFileName,
+                    externalCalendarId = externalCalendarId
                 )
             }
 

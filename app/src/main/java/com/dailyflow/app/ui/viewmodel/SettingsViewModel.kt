@@ -2,6 +2,7 @@ package com.dailyflow.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailyflow.app.calendar.CalendarSyncSettings
 import com.dailyflow.app.security.LanguageManager
 import com.dailyflow.app.security.PrivacyManager
 import com.dailyflow.app.security.SettingsManager
@@ -41,6 +42,13 @@ class SettingsViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = AppearanceSettings()
+        )
+
+    val calendarSyncSettings: StateFlow<CalendarSyncSettings> = settingsManager.calendarSyncSettings
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = CalendarSyncSettings()
         )
 
     fun setThemeMode(mode: ThemeMode) {

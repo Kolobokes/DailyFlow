@@ -88,6 +88,8 @@ fun TaskDetailScreen(
     var startDateTime by remember { mutableStateOf<LocalDateTime?>(null) }
     var endDateTime by remember { mutableStateOf<LocalDateTime?>(null) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var calendarMenuExpanded by remember { mutableStateOf(false) }
+    var selectedCalendarId by remember { mutableStateOf<Long?>(null) }
     var reminderEnabled by remember { mutableStateOf(false) }
     var reminderMinutes by remember { mutableStateOf("60") }
     var isRecurring by remember { mutableStateOf(false) }
@@ -208,6 +210,9 @@ fun TaskDetailScreen(
             val defaultStartTime = uiState.defaultStartTime ?: LocalTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS)
             val defaultEndTime = uiState.defaultEndTime ?: defaultStartTime.plusHours(1)
             reminderMinutes = uiState.defaultReminderMinutes.toString()
+            selectedCalendarId = uiState.defaultExportCalendarId?.takeIf { id ->
+                uiState.writableCalendars.any { it.id == id }
+            }
             
             startDateTime = LocalDateTime.of(defaultDate, defaultStartTime)
             endDateTime = LocalDateTime.of(defaultDate, defaultEndTime)
@@ -218,6 +223,7 @@ fun TaskDetailScreen(
             description = task.description
             priority = task.priority
             selectedCategory = uiState.categories.find { it.id == task.categoryId }
+            selectedCalendarId = task.externalCalendarId
             startDateTime = task.startDateTime
             endDateTime = task.endDateTime
             reminderEnabled = task.reminderEnabled
@@ -314,7 +320,8 @@ fun TaskDetailScreen(
                     repeatEndDate = repeatEndDate,
                     repeatOccurrenceCount = repeatOccurrenceCount.toIntOrNull()
                 ),
-                attachedFileName = attachedFileName
+                attachedFileName = attachedFileName,
+                externalCalendarId = selectedCalendarId
             )
         }
     }
@@ -463,6 +470,79 @@ fun TaskDetailScreen(
                                     categoryMenuExpanded = false
                                 }
                             )
+                        }
+                    }
+                }
+
+                if (uiState.writableCalendars.isNotEmpty()) {
+                    val selectedCal = uiState.writableCalendars.find { it.id == selectedCalendarId }
+                    ExposedDropdownMenuBox(
+                        expanded = calendarMenuExpanded,
+                        onExpandedChange = { calendarMenuExpanded = !calendarMenuExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedCal?.let { cal ->
+                                if (cal.accountName.isNotBlank() && cal.accountName != cal.displayName) {
+                                    "${cal.displayName} (${cal.accountName})"
+                                } else {
+                                    cal.displayName
+                                }
+                            } ?: stringResource(R.string.calendar_none_option),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.task_calendar_label)) },
+                            leadingIcon = {
+                                if (selectedCal != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .background(Color(selectedCal.color), CircleShape)
+                                    )
+                                } else {
+                                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = calendarMenuExpanded,
+                            onDismissRequest = { calendarMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.calendar_none_option)) },
+                                onClick = {
+                                    selectedCalendarId = null
+                                    calendarMenuExpanded = false
+                                }
+                            )
+                            uiState.writableCalendars.forEach { cal ->
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .background(Color(cal.color), CircleShape)
+                                        )
+                                    },
+                                    text = {
+                                        Column {
+                                            Text(cal.displayName)
+                                            if (cal.accountName.isNotBlank() && cal.accountName != cal.displayName) {
+                                                Text(
+                                                    text = cal.accountName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedCalendarId = cal.id
+                                        calendarMenuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
