@@ -364,4 +364,26 @@
     <string name="focus_notification_paused">На паузе · %s</string>
     <string name="focus_completed_notification_title">Сессия фокуса завершена!</string>
     <string name="focus_completed_notification_body">Время вышло для задачи «%s»</string>
+
+    <!-- Quick Add Bottom Sheet -->
+    <string name="quick_add_tab_task">Задача</string>
+    <string name="quick_add_tab_note">Заметка</string>
+    <string name="quick_add_task_placeholder">Что запланируем? (напр. Звонок 15:30)</string>
+    <string name="quick_add_note_placeholder">Заголовок заметки</string>
+    <string name="quick_add_note_body_placeholder">Текст или пункты (с новой строки для чек-листа)…</string>
+    <string name="quick_add_today">Сегодня</string>
+    <string name="quick_add_tomorrow">Завтра</string>
+    <string name="quick_add_pick_date">Дата…</string>
+    <string name="quick_add_duration_30m">30м</string>
+    <string name="quick_add_duration_1h">1ч</string>
+    <string name="quick_add_duration_90m">1.5ч</string>
+    <string name="quick_add_duration_2h">2ч</string>
+    <string name="quick_add_reminder_chip">Напомнить (%dм)</string>
+    <string name="quick_add_more_options">Все параметры</string>
+    <string name="quick_add_create">Создать</string>
+    <string name="quick_add_parsed_prefix">Распознано:</string>
+    <string name="quick_add_checklist">Чек-лист</string>
+    <string name="quick_add_attach_date">Привязать ко дню</string>
+    <string name="quick_add_task_created">Задача добавлена</string>
+    <string name="quick_add_note_created">Заметка добавлена</string>
 </resources>

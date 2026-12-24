@@ -368,4 +368,26 @@
     <string name="focus_notification_paused">Paused · %s</string>
     <string name="focus_completed_notification_title">Focus session finished!</string>
     <string name="focus_completed_notification_body">Time is up for “%s”</string>
+
+    <!-- Quick Add Bottom Sheet -->
+    <string name="quick_add_tab_task">Task</string>
+    <string name="quick_add_tab_note">Note</string>
+    <string name="quick_add_task_placeholder">What needs to be done? (e.g. Call at 15:30)</string>
+    <string name="quick_add_note_placeholder">Note title</string>
+    <string name="quick_add_note_body_placeholder">Details or items (one per line for checklist)…</string>
+    <string name="quick_add_today">Today</string>
+    <string name="quick_add_tomorrow">Tomorrow</string>
+    <string name="quick_add_pick_date">Pick date</string>
+    <string name="quick_add_duration_30m">30m</string>
+    <string name="quick_add_duration_1h">1h</string>
+    <string name="quick_add_duration_90m">1.5h</string>
+    <string name="quick_add_duration_2h">2h</string>
+    <string name="quick_add_reminder_chip">Remind (%dm)</string>
+    <string name="quick_add_more_options">All options</string>
+    <string name="quick_add_create">Create</string>
+    <string name="quick_add_parsed_prefix">Detected:</string>
+    <string name="quick_add_checklist">Checklist</string>
+    <string name="quick_add_attach_date">Link to day</string>
+    <string name="quick_add_task_created">Task added</string>
+    <string name="quick_add_note_created">Note added</string>
 </resources>

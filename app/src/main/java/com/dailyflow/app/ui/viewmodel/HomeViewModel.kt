@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.ChecklistItem
 import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Priority
 import com.dailyflow.app.data.model.RecurrenceScope
@@ -15,6 +16,7 @@ import com.dailyflow.app.data.repository.TaskRepository
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusTimerManager
+import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.util.ScheduleShiftHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,13 +36,82 @@ class HomeViewModel @Inject constructor(
     private val noteRepository: NoteRepository,
     private val categoryRepository: CategoryRepository,
     private val exportManager: TextExportManager,
-    private val focusTimerManager: FocusTimerManager
+    private val focusTimerManager: FocusTimerManager,
+    private val settingsManager: SettingsManager
 ) : ViewModel() {
 
     val focusState: StateFlow<FocusSessionState> = focusTimerManager.state
 
+    val defaultReminderMinutes: StateFlow<Int> = settingsManager.defaultReminderMinutes
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 60
+        )
+
     fun toggleFocusPlayPause() {
         focusTimerManager.togglePlayPause()
+    }
+
+    fun quickAddTask(
+        title: String,
+        startDateTime: LocalDateTime,
+        endDateTime: LocalDateTime,
+        categoryId: String?,
+        priority: Priority,
+        reminderEnabled: Boolean,
+        reminderMinutes: Int?
+    ) {
+        viewModelScope.launch {
+            val now = LocalDateTime.now()
+            val newTask = Task(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                description = null,
+                categoryId = categoryId,
+                startDateTime = startDateTime,
+                endDateTime = endDateTime,
+                reminderEnabled = reminderEnabled,
+                reminderMinutes = if (reminderEnabled) reminderMinutes else null,
+                priority = priority,
+                status = TaskStatus.PENDING,
+                createdAt = now,
+                updatedAt = now
+            )
+            taskRepository.insertTask(newTask)
+        }
+    }
+
+    fun quickAddNote(
+        title: String,
+        content: String,
+        categoryId: String?,
+        dateTime: LocalDateTime?,
+        isChecklist: Boolean
+    ) {
+        viewModelScope.launch {
+            val now = LocalDateTime.now()
+            val items = if (isChecklist) {
+                content.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { ChecklistItem(UUID.randomUUID().toString(), it, false) }
+            } else {
+                null
+            }
+            val newNote = Note(
+                id = UUID.randomUUID().toString(),
+                title = title,
+                content = if (isChecklist) "" else content,
+                categoryId = categoryId,
+                dateTime = dateTime,
+                isChecklist = isChecklist,
+                checklistItems = items,
+                createdAt = now,
+                updatedAt = now
+            )
+            noteRepository.insertNote(newNote)
+        }
     }
 
     private val _selectedDate = MutableStateFlow(LocalDateTime.now())

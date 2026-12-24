@@ -42,8 +42,8 @@ data class BottomNavItem(
 fun DailyFlowNavigation(
     initialTaskId: String? = null,
     openFocusOnLaunch: Boolean = false,
-    onLaunchIntentConsumed: () -> Unit = {},
-    activity: androidx.activity.ComponentActivity? = null
+    openQuickAddOnLaunch: Boolean = false,
+    onLaunchIntentConsumed: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -51,14 +51,21 @@ fun DailyFlowNavigation(
     val textMeasurer = rememberTextMeasurer()
     val density = LocalContext.current.resources.displayMetrics.density
 
-    // Обрабатываем переходы из уведомлений (Фокус или Напоминание о задаче)
-    LaunchedEffect(initialTaskId, openFocusOnLaunch) {
+    // Обрабатываем переходы из уведомлений (Фокус или Напоминание о задаче) и виджетов
+    LaunchedEffect(initialTaskId, openFocusOnLaunch, openQuickAddOnLaunch) {
         if (openFocusOnLaunch) {
             delay(200)
             navController.navigate(Screen.Focus.createRoute(initialTaskId)) {
                 launchSingleTop = true
             }
             onLaunchIntentConsumed()
+        } else if (openQuickAddOnLaunch) {
+            navController.navigate(Screen.Home.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+            }
         } else if (!initialTaskId.isNullOrBlank()) {
             delay(250)
             navController.navigate(Screen.TaskDetail.createRoute(taskId = initialTaskId)) {
@@ -135,7 +142,11 @@ fun DailyFlowNavigation(
                 .consumeWindowInsets(androidx.compose.foundation.layout.PaddingValues(bottom = innerPadding.calculateBottomPadding()))
         ) {
             composable(Screen.Home.route) {
-                HomeScreen(navController = navController)
+                HomeScreen(
+                    navController = navController,
+                    openQuickAddOnStart = openQuickAddOnLaunch,
+                    onQuickAddOpened = onLaunchIntentConsumed
+                )
             }
             composable(Screen.Tasks.route) {
                 TasksScreen(navController = navController)

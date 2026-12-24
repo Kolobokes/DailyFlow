@@ -1,0 +1,666 @@
+package com.dailyflow.app.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.dailyflow.app.R
+import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.Priority
+import com.dailyflow.app.ui.theme.HighPriorityColor
+import com.dailyflow.app.ui.theme.LowPriorityColor
+import com.dailyflow.app.ui.theme.MediumPriorityColor
+import com.dailyflow.app.ui.theme.TabularTimeTextStyle
+import com.dailyflow.app.util.QuickAddParser
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class QuickAddMode {
+    TASK,
+    NOTE
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickAddBottomSheet(
+    initialDate: LocalDate,
+    initialStartTime: LocalTime,
+    categories: List<Category>,
+    defaultReminderMinutes: Int,
+    onDismiss: () -> Unit,
+    onCreateTask: (
+        title: String,
+        startDateTime: LocalDateTime,
+        endDateTime: LocalDateTime,
+        categoryId: String?,
+        priority: Priority,
+        reminderEnabled: Boolean,
+        reminderMinutes: Int?
+    ) -> Unit,
+    onCreateNote: (
+        title: String,
+        content: String,
+        categoryId: String?,
+        dateTime: LocalDateTime?,
+        isChecklist: Boolean
+    ) -> Unit,
+    onOpenFullTaskForm: (date: LocalDate, startTime: LocalTime, endTime: LocalTime) -> Unit,
+    onOpenFullNoteForm: (categoryId: String?) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = LocalHapticFeedback.current
+    val focusRequester = remember { FocusRequester() }
+    val today = remember { LocalDate.now() }
+    val tomorrow = remember(today) { today.plusDays(1) }
+
+    var mode by remember { mutableStateOf(QuickAddMode.TASK) }
+    var rawTitle by remember { mutableStateOf("") }
+    var noteContent by remember { mutableStateOf("") }
+    var noteIsChecklist by remember { mutableStateOf(false) }
+    var noteLinkToDay by remember { mutableStateOf(true) }
+
+    var selectedDate by remember { mutableStateOf(initialDate) }
+    var selectedTime by remember { mutableStateOf(initialStartTime) }
+    var durationMinutes by remember { mutableIntStateOf(60) }
+    var manualDateOverride by remember { mutableStateOf(false) }
+    var manualTimeOverride by remember { mutableStateOf(false) }
+    var manualDurationOverride by remember { mutableStateOf(false) }
+    var ignoreParsing by remember { mutableStateOf(false) }
+
+    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var priority by remember { mutableStateOf(Priority.LOW) }
+    var reminderEnabled by remember { mutableStateOf(false) }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val parsed = remember(rawTitle, mode, ignoreParsing, today) {
+        if (mode == QuickAddMode.TASK && !ignoreParsing) {
+            QuickAddParser.parse(rawTitle, referenceDate = today)
+        } else {
+            null
+        }
+    }
+
+    val effectiveDate = if (!manualDateOverride && parsed?.detectedDate != null) {
+        parsed.detectedDate
+    } else {
+        selectedDate
+    }
+
+    val effectiveTime = if (!manualTimeOverride && parsed?.detectedTime != null) {
+        parsed.detectedTime
+    } else {
+        selectedTime
+    }
+
+    val effectiveDuration = if (!manualDurationOverride && parsed?.detectedDurationMinutes != null) {
+        parsed.detectedDurationMinutes
+    } else {
+        durationMinutes
+    }
+
+    val filteredCategories = remember(categories, mode) {
+        categories.filter { cat ->
+            !cat.isArchived && if (mode == QuickAddMode.TASK) cat.forTasks else cat.forNotes
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val shortDateFormatter = remember { DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()) }
+
+    val submitAction: () -> Unit = {
+        val trimmedTitle = rawTitle.trim()
+        if (trimmedTitle.isNotEmpty()) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (mode == QuickAddMode.TASK) {
+                val finalTitle = if (!ignoreParsing && parsed != null && parsed.hasAnyDetection) {
+                    parsed.cleanTitle
+                } else {
+                    trimmedTitle
+                }
+                val startDt = LocalDateTime.of(effectiveDate, effectiveTime)
+                val endDt = startDt.plusMinutes(effectiveDuration.toLong())
+                onCreateTask(
+                    finalTitle,
+                    startDt,
+                    endDt,
+                    selectedCategoryId,
+                    priority,
+                    reminderEnabled,
+                    if (reminderEnabled) defaultReminderMinutes else null
+                )
+            } else {
+                onCreateNote(
+                    trimmedTitle,
+                    noteContent.trim(),
+                    selectedCategoryId,
+                    if (noteLinkToDay) effectiveDate.atStartOfDay() else null,
+                    noteIsChecklist
+                )
+            }
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Mode Switcher (Task / Note)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = mode == QuickAddMode.TASK,
+                    onClick = {
+                        mode = QuickAddMode.TASK
+                        selectedCategoryId = null
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.quick_add_tab_task)) }
+                )
+                SegmentedButton(
+                    selected = mode == QuickAddMode.NOTE,
+                    onClick = {
+                        mode = QuickAddMode.NOTE
+                        selectedCategoryId = null
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.quick_add_tab_note)) }
+                )
+            }
+
+            // Title input
+            OutlinedTextField(
+                value = rawTitle,
+                onValueChange = {
+                    rawTitle = it
+                    if (it.isBlank()) {
+                        ignoreParsing = false
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                placeholder = {
+                    Text(
+                        text = if (mode == QuickAddMode.TASK) {
+                            stringResource(R.string.quick_add_task_placeholder)
+                        } else {
+                            stringResource(R.string.quick_add_note_placeholder)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { submitAction() })
+            )
+
+            // Smart parser detection banner
+            AnimatedVisibility(
+                visible = mode == QuickAddMode.TASK && parsed != null && parsed.hasAnyDetection
+            ) {
+                parsed?.let { p ->
+                    val summaryParts = buildList {
+                        p.detectedDate?.let { d ->
+                            add(
+                                when (d) {
+                                    today -> stringResource(R.string.quick_add_today)
+                                    tomorrow -> stringResource(R.string.quick_add_tomorrow)
+                                    else -> d.format(shortDateFormatter)
+                                }
+                            )
+                        }
+                        p.detectedTime?.let { t -> add(t.format(timeFormatter)) }
+                        p.detectedDurationMinutes?.let { m -> add("${m}м") }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.quick_add_parsed_prefix)} ${summaryParts.joinToString(" · ")}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { ignoreParsing = true },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.cancel),
+                                    modifier = Modifier.size(15.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (mode == QuickAddMode.TASK) {
+                // Date chips row
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = effectiveDate == today,
+                            onClick = {
+                                selectedDate = today
+                                manualDateOverride = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(R.string.quick_add_today)) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = effectiveDate == tomorrow,
+                            onClick = {
+                                selectedDate = tomorrow
+                                manualDateOverride = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(R.string.quick_add_tomorrow)) }
+                        )
+                    }
+                    if (effectiveDate != today && effectiveDate != tomorrow) {
+                        item {
+                            FilterChip(
+                                selected = true,
+                                onClick = { showDatePicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                label = { Text(effectiveDate.format(shortDateFormatter)) }
+                            )
+                        }
+                    }
+                    item {
+                        AssistChip(
+                            onClick = { showDatePicker = true },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.quick_add_pick_date)) }
+                        )
+                    }
+                }
+
+                // Start Time + Duration chips row
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        FilledTonalButton(
+                            onClick = { showTimePicker = true },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccessTime,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = effectiveTime.format(timeFormatter),
+                                style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
+                    val durations = listOf(
+                        30 to R.string.quick_add_duration_30m,
+                        60 to R.string.quick_add_duration_1h,
+                        90 to R.string.quick_add_duration_90m,
+                        120 to R.string.quick_add_duration_2h
+                    )
+                    items(durations) { (mins, labelRes) ->
+                        FilterChip(
+                            selected = effectiveDuration == mins,
+                            onClick = {
+                                durationMinutes = mins
+                                manualDurationOverride = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+
+                // Priority + Reminder row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val (prioColor, prioLabel) = when (priority) {
+                        Priority.HIGH -> HighPriorityColor to stringResource(R.string.priority_high)
+                        Priority.MEDIUM -> MediumPriorityColor to stringResource(R.string.priority_medium)
+                        Priority.LOW -> LowPriorityColor to stringResource(R.string.priority_low)
+                    }
+                    FilterChip(
+                        selected = priority != Priority.LOW,
+                        onClick = {
+                            priority = when (priority) {
+                                Priority.LOW -> Priority.MEDIUM
+                                Priority.MEDIUM -> Priority.HIGH
+                                Priority.HIGH -> Priority.LOW
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(prioColor)
+                            )
+                        },
+                        label = { Text(prioLabel) }
+                    )
+
+                    FilterChip(
+                        selected = reminderEnabled,
+                        onClick = { reminderEnabled = !reminderEnabled },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (reminderEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(stringResource(R.string.quick_add_reminder_chip, defaultReminderMinutes))
+                        }
+                    )
+                }
+            } else {
+                // Note body + quick flags
+                OutlinedTextField(
+                    value = noteContent,
+                    onValueChange = { noteContent = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.quick_add_note_body_placeholder)) },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = noteIsChecklist,
+                        onClick = { noteIsChecklist = !noteIsChecklist },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Checklist,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.quick_add_checklist)) }
+                    )
+
+                    FilterChip(
+                        selected = noteLinkToDay,
+                        onClick = { noteLinkToDay = !noteLinkToDay },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Event,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                if (noteLinkToDay) effectiveDate.format(shortDateFormatter)
+                                else stringResource(R.string.quick_add_attach_date)
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Categories row
+            if (filteredCategories.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredCategories, key = { it.id }) { cat ->
+                        val catColor = remember(cat.color) {
+                            runCatching { Color(android.graphics.Color.parseColor(cat.color)) }
+                                .getOrDefault(Color(0xFF4F6AF5))
+                        }
+                        val isSelected = selectedCategoryId == cat.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedCategoryId = if (isSelected) null else cat.id
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor)
+                                )
+                            },
+                            label = { Text(cat.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            // Footer action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        if (mode == QuickAddMode.TASK) {
+                            val endTime = effectiveTime.plusMinutes(effectiveDuration.toLong())
+                            onOpenFullTaskForm(effectiveDate, effectiveTime, endTime)
+                        } else {
+                            onOpenFullNoteForm(selectedCategoryId)
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.quick_add_more_options))
+                }
+
+                Button(
+                    onClick = submitAction,
+                    enabled = rawTitle.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.quick_add_create),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = effectiveDate
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        selectedDate = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                        manualDateOverride = true
+                    }
+                    showDatePicker = false
+                }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = effectiveTime.hour,
+            initialMinute = effectiveTime.minute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text(stringResource(R.string.task_detail_time_select)) },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                    manualTimeOverride = true
+                    showTimePicker = false
+                }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}

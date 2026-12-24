@@ -50,6 +50,7 @@ import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
+import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
@@ -84,7 +85,12 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(
+    navController: NavController,
+    viewModel: HomeViewModel = hiltViewModel(),
+    openQuickAddOnStart: Boolean = false,
+    onQuickAddOpened: () -> Unit = {}
+) {
     val selectedDate by viewModel.selectedDate.collectAsState()
     val tasks by viewModel.tasksForSelectedDate.collectAsState()
     val weekTaskDates by viewModel.weekTaskDates.collectAsState()
@@ -93,15 +99,35 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
     val categories by viewModel.categories.collectAsState()
     val dailyProgress by viewModel.dailyProgress.collectAsState()
     val focusState by viewModel.focusState.collectAsState()
+    val defaultReminderMinutes by viewModel.defaultReminderMinutes.collectAsState()
 
     var showCalendar by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var quickAddInitialTime by remember { mutableStateOf(LocalTime.of(9, 0)) }
     var showRecurringActionDialog by remember { mutableStateOf(false) }
     var recurringDialogState by remember { mutableStateOf<RecurringActionDialogState?>(null) }
 
     val selectedLocalDate = selectedDate.toLocalDate()
     val today = LocalDate.now()
     val isToday = selectedLocalDate == today
+
+    fun nextSuggestedStartTime(): LocalTime {
+        return if (isToday) {
+            val now = LocalTime.now()
+            LocalTime.of((now.hour + 1).coerceAtMost(23), 0)
+        } else {
+            LocalTime.of(9, 0)
+        }
+    }
+
+    LaunchedEffect(openQuickAddOnStart) {
+        if (openQuickAddOnStart) {
+            quickAddInitialTime = nextSuggestedStartTime()
+            showQuickAdd = true
+            onQuickAddOpened()
+        }
+    }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -165,9 +191,8 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
             ExtendedFloatingActionButton(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    navController.navigate(
-                        Screen.TaskDetail.createRoute(null, selectedLocalDate.toString())
-                    )
+                    quickAddInitialTime = nextSuggestedStartTime()
+                    showQuickAdd = true
                 },
                 shape = RoundedCornerShape(20.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -419,20 +444,62 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                         navController.navigate(Screen.Focus.createRoute(task.id))
                     },
                     onAddTask = { hour ->
-                        val startTime = LocalTime.of(hour, 0)
-                        val endTime = if (hour == 23) null else startTime.plusHours(1)
-                        navController.navigate(
-                            Screen.TaskDetail.createRoute(
-                                taskId = null,
-                                selectedDate = selectedLocalDate.toString(),
-                                startTime = startTime.toString(),
-                                endTime = endTime?.toString()
-                            )
-                        )
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        quickAddInitialTime = LocalTime.of(hour, 0)
+                        showQuickAdd = true
                     }
                 )
             }
         }
+    }
+
+    if (showQuickAdd) {
+        QuickAddBottomSheet(
+            initialDate = selectedLocalDate,
+            initialStartTime = quickAddInitialTime,
+            categories = categories,
+            defaultReminderMinutes = defaultReminderMinutes,
+            onDismiss = { showQuickAdd = false },
+            onCreateTask = { title, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes ->
+                viewModel.quickAddTask(
+                    title = title,
+                    startDateTime = startDt,
+                    endDateTime = endDt,
+                    categoryId = categoryId,
+                    priority = priority,
+                    reminderEnabled = reminderEnabled,
+                    reminderMinutes = reminderMinutes
+                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.quick_add_task_created))
+                }
+            },
+            onCreateNote = { title, content, categoryId, dateTime, isChecklist ->
+                viewModel.quickAddNote(
+                    title = title,
+                    content = content,
+                    categoryId = categoryId,
+                    dateTime = dateTime,
+                    isChecklist = isChecklist
+                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.quick_add_note_created))
+                }
+            },
+            onOpenFullTaskForm = { date, startTime, endTime ->
+                navController.navigate(
+                    Screen.TaskDetail.createRoute(
+                        taskId = null,
+                        selectedDate = date.toString(),
+                        startTime = startTime.toString(),
+                        endTime = endTime.toString()
+                    )
+                )
+            },
+            onOpenFullNoteForm = { categoryId ->
+                navController.navigate(Screen.NoteDetail.createRoute(null, categoryId))
+            }
+        )
     }
 
     if (showDatePicker) {

@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingTaskId by mutableStateOf<String?>(null)
     private var pendingOpenFocus by mutableStateOf(false)
+    private var pendingOpenQuickAdd by mutableStateOf(false)
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -60,11 +61,12 @@ class MainActivity : AppCompatActivity() {
                     DailyFlowNavigation(
                         initialTaskId = pendingTaskId,
                         openFocusOnLaunch = pendingOpenFocus,
+                        openQuickAddOnLaunch = pendingOpenQuickAdd,
                         onLaunchIntentConsumed = {
                             pendingTaskId = null
                             pendingOpenFocus = false
-                        },
-                        activity = this@MainActivity
+                            pendingOpenQuickAdd = false
+                        }
                     )
                 }
             }
@@ -80,14 +82,29 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val openFocus = intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)
+        val openQuickAdd = intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)
         val taskId = intent.getStringExtra(FocusTimerService.EXTRA_TASK_ID)
-        if (openFocus) {
-            pendingTaskId = taskId
-            pendingOpenFocus = true
-        } else if (!taskId.isNullOrBlank()) {
-            pendingTaskId = taskId
-            pendingOpenFocus = false
+        when {
+            openFocus -> {
+                pendingTaskId = taskId
+                pendingOpenFocus = true
+                pendingOpenQuickAdd = false
+            }
+            openQuickAdd -> {
+                pendingTaskId = null
+                pendingOpenFocus = false
+                pendingOpenQuickAdd = true
+            }
+            !taskId.isNullOrBlank() -> {
+                pendingTaskId = taskId
+                pendingOpenFocus = false
+                pendingOpenQuickAdd = false
+            }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_QUICK_ADD = "openQuickAdd"
     }
 
     private fun askNotificationPermission() {
