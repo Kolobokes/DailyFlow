@@ -185,7 +185,8 @@ fun TasksScreen(
                                 onClick = { navController.navigate(Screen.TaskDetail.createRoute(task.id)) },
                                 onToggle = { isCompleted -> viewModel.toggleTaskCompletion(task.id, isCompleted) },
                                 onDelete = { viewModel.deleteTask(task.id) },
-                                onCancel = { viewModel.cancelTask(task.id) }
+                                onCancel = { viewModel.cancelTask(task.id) },
+                                onFocusClick = { navController.navigate(Screen.Focus.createRoute(task.id)) }
                             )
                         }
                     }

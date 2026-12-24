@@ -13,6 +13,8 @@ import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.NoteRepository
 import com.dailyflow.app.data.repository.TaskRepository
 import com.dailyflow.app.export.TextExportManager
+import com.dailyflow.app.focus.FocusSessionState
+import com.dailyflow.app.focus.FocusTimerManager
 import com.dailyflow.app.util.ScheduleShiftHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,8 +33,15 @@ class HomeViewModel @Inject constructor(
     private val taskRepository: TaskRepository,
     private val noteRepository: NoteRepository,
     private val categoryRepository: CategoryRepository,
-    private val exportManager: TextExportManager
+    private val exportManager: TextExportManager,
+    private val focusTimerManager: FocusTimerManager
 ) : ViewModel() {
+
+    val focusState: StateFlow<FocusSessionState> = focusTimerManager.state
+
+    fun toggleFocusPlayPause() {
+        focusTimerManager.togglePlayPause()
+    }
 
     private val _selectedDate = MutableStateFlow(LocalDateTime.now())
     val selectedDate: StateFlow<LocalDateTime> = _selectedDate.asStateFlow()

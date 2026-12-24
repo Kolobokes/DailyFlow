@@ -339,4 +339,29 @@
     <string name="home_focus_coming_soon">Режим Фокуса будет подключён на следующем этапе</string>
     <string name="task_mark_done">Отметить выполненной</string>
     <string name="task_return_to_pending">Вернуть в работу</string>
+
+    <!-- Focus Mode -->
+    <string name="focus_title">Режим Фокуса</string>
+    <string name="focus_status_idle">Готово к старту</string>
+    <string name="focus_status_running">Фокус идёт</string>
+    <string name="focus_status_paused">На паузе</string>
+    <string name="focus_status_completed">Сессия завершена!</string>
+    <string name="focus_completed_subtitle">Отличная работа! Отметить задачу выполненной?</string>
+    <string name="focus_start">Старт</string>
+    <string name="focus_pause">Пауза</string>
+    <string name="focus_resume">Продолжить</string>
+    <string name="focus_reset">Сбросить</string>
+    <string name="focus_stop">Стоп</string>
+    <string name="focus_add_5m">+5 мин</string>
+    <string name="focus_preset_minutes">%d мин</string>
+    <string name="focus_complete_task">Завершить задачу</string>
+    <string name="focus_task_completed_toast">Задача отмечена выполненной</string>
+    <string name="focus_active_banner_running">Фокус · %s</string>
+    <string name="focus_active_banner_paused">Фокус на паузе · %s</string>
+    <string name="focus_channel_ongoing">Таймер фокуса</string>
+    <string name="focus_channel_complete">Завершение сессии фокуса</string>
+    <string name="focus_notification_running">Осталось %s</string>
+    <string name="focus_notification_paused">На паузе · %s</string>
+    <string name="focus_completed_notification_title">Сессия фокуса завершена!</string>
+    <string name="focus_completed_notification_body">Время вышло для задачи «%s»</string>
 </resources>

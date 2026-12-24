@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.dailyflow.app.focus.FocusTimerService
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.navigation.DailyFlowNavigation
 import com.dailyflow.app.ui.theme.AppearanceSettings
@@ -32,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var settingsManager: SettingsManager
 
     private var pendingTaskId by mutableStateOf<String?>(null)
+    private var pendingOpenFocus by mutableStateOf(false)
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -44,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
 
         askNotificationPermission()
-        pendingTaskId = intent?.getStringExtra("taskId")
+        handleIncomingIntent(intent)
 
         setContent {
             val appearance by settingsManager.appearanceSettings.collectAsState(
@@ -57,6 +59,11 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     DailyFlowNavigation(
                         initialTaskId = pendingTaskId,
+                        openFocusOnLaunch = pendingOpenFocus,
+                        onLaunchIntentConsumed = {
+                            pendingTaskId = null
+                            pendingOpenFocus = false
+                        },
                         activity = this@MainActivity
                     )
                 }
@@ -67,8 +74,19 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra("taskId")?.let { taskId ->
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val openFocus = intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)
+        val taskId = intent.getStringExtra(FocusTimerService.EXTRA_TASK_ID)
+        if (openFocus) {
             pendingTaskId = taskId
+            pendingOpenFocus = true
+        } else if (!taskId.isNullOrBlank()) {
+            pendingTaskId = taskId
+            pendingOpenFocus = false
         }
     }
 

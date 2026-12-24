@@ -40,7 +40,9 @@ data class BottomNavItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DailyFlowNavigation(
-    initialTaskId: String? = null, 
+    initialTaskId: String? = null,
+    openFocusOnLaunch: Boolean = false,
+    onLaunchIntentConsumed: () -> Unit = {},
     activity: androidx.activity.ComponentActivity? = null
 ) {
     val navController = rememberNavController()
@@ -48,37 +50,24 @@ fun DailyFlowNavigation(
     val currentDestination = navBackStackEntry?.destination
     val textMeasurer = rememberTextMeasurer()
     val density = LocalContext.current.resources.displayMetrics.density
-    val context = LocalContext.current
-    
-    // Обрабатываем taskId из Intent для навигации из уведомления
-    LaunchedEffect(initialTaskId) {
-        initialTaskId?.let { taskId ->
-            // Небольшая задержка, чтобы убедиться, что навигация готова
-            delay(300)
-            navController.navigate(Screen.TaskDetail.createRoute(taskId = taskId)) {
+
+    // Обрабатываем переходы из уведомлений (Фокус или Напоминание о задаче)
+    LaunchedEffect(initialTaskId, openFocusOnLaunch) {
+        if (openFocusOnLaunch) {
+            delay(200)
+            navController.navigate(Screen.Focus.createRoute(initialTaskId)) {
+                launchSingleTop = true
+            }
+            onLaunchIntentConsumed()
+        } else if (!initialTaskId.isNullOrBlank()) {
+            delay(250)
+            navController.navigate(Screen.TaskDetail.createRoute(taskId = initialTaskId)) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     saveState = true
                 }
                 launchSingleTop = true
             }
-        }
-    }
-    
-    // Обрабатываем новые Intent (например, при клике на уведомление, когда приложение уже запущено)
-    var handledTaskId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        val currentActivity = activity ?: (context as? androidx.activity.ComponentActivity)
-        currentActivity?.intent?.getStringExtra("taskId")?.let { taskId ->
-            if (taskId != handledTaskId && taskId != initialTaskId) {
-                handledTaskId = taskId
-                delay(300)
-                navController.navigate(Screen.TaskDetail.createRoute(taskId = taskId)) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
-                    }
-                    launchSingleTop = true
-                }
-            }
+            onLaunchIntentConsumed()
         }
     }
 
@@ -197,6 +186,14 @@ fun DailyFlowNavigation(
                 )
             ) { 
                 NoteDetailScreen(navController = navController)
+            }
+            composable(
+                route = Screen.Focus.route,
+                arguments = listOf(
+                    navArgument("taskId") { nullable = true; type = NavType.StringType }
+                )
+            ) {
+                FocusScreen(navController = navController)
             }
         }
     }

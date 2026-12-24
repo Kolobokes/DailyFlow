@@ -48,6 +48,8 @@ import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
+import com.dailyflow.app.focus.FocusSessionState
+import com.dailyflow.app.focus.FocusStatus
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
@@ -90,6 +92,7 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
     val overdueTasks by viewModel.overdueTasks.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val dailyProgress by viewModel.dailyProgress.collectAsState()
+    val focusState by viewModel.focusState.collectAsState()
 
     var showCalendar by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -285,6 +288,25 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                 }
             }
 
+            // Active Focus Session Banner (visible when timer is running/paused in background)
+            AnimatedVisibility(
+                visible = focusState.isActiveSession,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                ActiveFocusBanner(
+                    state = focusState,
+                    onClick = {
+                        navController.navigate(Screen.Focus.createRoute(focusState.taskId))
+                    },
+                    onTogglePlayPause = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.toggleFocusPlayPause()
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
             // Hero "Now / Up Next" Card (Material 3 Expressive focal point)
             if (heroInfo != null) {
                 HeroNowCard(
@@ -294,9 +316,7 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                         navController.navigate(Screen.TaskDetail.createRoute(heroInfo.task.id, null))
                     },
                     onFocusClick = {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.home_focus_coming_soon))
-                        }
+                        navController.navigate(Screen.Focus.createRoute(heroInfo.task.id))
                     },
                     onShift15Min = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -395,10 +415,8 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
                     },
                     onDelete = { task -> viewModel.deleteTask(task.id) },
                     onCancel = { task -> viewModel.cancelTask(task.id) },
-                    onFocusClick = {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.home_focus_coming_soon))
-                        }
+                    onFocusClick = { task ->
+                        navController.navigate(Screen.Focus.createRoute(task.id))
                     },
                     onAddTask = { hour ->
                         val startTime = LocalTime.of(hour, 0)
@@ -761,6 +779,86 @@ private fun WeekStripBar(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ActiveFocusBanner(
+    state: FocusSessionState,
+    onClick: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isRunning = state.status == FocusStatus.RUNNING
+    val statusLabel = if (isRunning) {
+        stringResource(R.string.focus_active_banner_running, state.formattedRemainingTime)
+    } else {
+        stringResource(R.string.focus_active_banner_paused, state.formattedRemainingTime)
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        tonalElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusLabel,
+                    style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+                Text(
+                    text = state.taskTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onTogglePlayPause,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f))
+            ) {
+                Icon(
+                    imageVector = if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isRunning) {
+                        stringResource(R.string.focus_pause)
+                    } else {
+                        stringResource(R.string.focus_resume)
+                    },
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
