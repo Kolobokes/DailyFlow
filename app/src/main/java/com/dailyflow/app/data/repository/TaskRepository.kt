@@ -5,6 +5,7 @@ import com.dailyflow.app.data.dao.TaskDao
 import com.dailyflow.app.data.model.*
 import com.dailyflow.app.notifications.ReminderScheduler
 import com.dailyflow.app.util.RecurrenceUtils
+import com.dailyflow.app.widget.DailyFlowWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -15,7 +16,8 @@ import javax.inject.Singleton
 class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val recurringTemplateDao: RecurringTemplateDao,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val widgetUpdater: DailyFlowWidgetUpdater
 ) {
     
     fun getAllActiveTasks(): Flow<List<Task>> = taskDao.getAllActiveTasks()
@@ -33,21 +35,25 @@ class TaskRepository @Inject constructor(
     suspend fun insertTask(task: Task) {
         taskDao.insertTask(task)
         applyReminder(task)
+        widgetUpdater.requestUpdate()
     }
     
     suspend fun updateTask(task: Task) {
         taskDao.updateTask(task)
         applyReminder(task)
+        widgetUpdater.requestUpdate()
     }
     
     suspend fun deleteTask(task: Task) {
         taskDao.deleteTask(task)
         reminderScheduler.cancel(task.id)
+        widgetUpdater.requestUpdate()
     }
     
     suspend fun updateTaskStatus(id: String, status: TaskStatus) {
         taskDao.updateTaskStatus(id, status)
         taskDao.getTaskById(id)?.let { applyReminder(it) }
+        widgetUpdater.requestUpdate()
     }
     
     suspend fun getCompletedTasksCountForDate(date: LocalDateTime): Int = 
@@ -111,6 +117,7 @@ class TaskRepository @Inject constructor(
         }
         taskDao.insertTasks(tasks)
         scheduleReminders(tasks)
+        widgetUpdater.requestUpdate()
         return tasks.size
     }
 
@@ -142,6 +149,7 @@ class TaskRepository @Inject constructor(
             RecurrenceScope.THIS_AND_FUTURE -> updateThisAndFuture(existing, request)
             RecurrenceScope.ENTIRE_SERIES -> updateEntireSeries(existing, request)
         }
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun deleteRecurringTask(taskId: String, scope: RecurrenceScope) {
@@ -150,6 +158,7 @@ class TaskRepository @Inject constructor(
         if (seriesId.isNullOrBlank() || scope == RecurrenceScope.THIS) {
             reminderScheduler.cancel(existing.id)
             taskDao.deleteTask(existing)
+            widgetUpdater.requestUpdate()
             return
         }
 
@@ -186,6 +195,7 @@ class TaskRepository @Inject constructor(
             }
             else -> Unit
         }
+        widgetUpdater.requestUpdate()
     }
 
     suspend fun cancelRecurringTask(taskId: String, scope: RecurrenceScope) {
@@ -196,6 +206,7 @@ class TaskRepository @Inject constructor(
             val cancelled = existing.copy(status = TaskStatus.CANCELLED, updatedAt = now)
             taskDao.updateTask(cancelled)
             reminderScheduler.cancel(cancelled.id)
+            widgetUpdater.requestUpdate()
             return
         }
 
@@ -218,6 +229,7 @@ class TaskRepository @Inject constructor(
             taskDao.updateTask(updated)
             reminderScheduler.cancel(updated.id)
         }
+        widgetUpdater.requestUpdate()
     }
 
     private suspend fun updateSingleOccurrence(existing: Task, request: RecurringUpdateRequest) {
