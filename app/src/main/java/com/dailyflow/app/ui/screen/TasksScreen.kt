@@ -22,8 +22,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.RecurrenceScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.SwipeableTaskCard
+import com.dailyflow.app.ui.components.isAppInDarkTheme
+import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.viewmodel.TasksViewModel
 import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
@@ -49,6 +53,10 @@ fun TasksScreen(
     val categories by viewModel.categories.collectAsState()
     val filterDate by viewModel.filterDate.collectAsState()
     val statusFilter by viewModel.statusFilter.collectAsState()
+    val selectedCategoryIds by viewModel.selectedCategoryIds.collectAsState()
+    val selectedTag by viewModel.selectedTag.collectAsState()
+    val availableTags by viewModel.availableTags.collectAsState()
+    val activeTaskCategories = remember(categories) { categories.filter { !it.isArchived && it.forTasks } }
     
     var showDatePicker by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
@@ -144,7 +152,7 @@ fun TasksScreen(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -152,6 +160,85 @@ fun TasksScreen(
                 item { FilterChip(selected = statusFilter == TasksViewModel.StatusFilter.OVERDUE, onClick = { viewModel.setStatusFilter(TasksViewModel.StatusFilter.OVERDUE) }, label = { Text(stringResource(R.string.filter_overdue)) }) }
                 item { FilterChip(selected = statusFilter == TasksViewModel.StatusFilter.COMPLETED, onClick = { viewModel.setStatusFilter(TasksViewModel.StatusFilter.COMPLETED) }, label = { Text(stringResource(R.string.filter_completed)) }) }
                 item { FilterChip(selected = statusFilter == TasksViewModel.StatusFilter.CANCELLED, onClick = { viewModel.setStatusFilter(TasksViewModel.StatusFilter.CANCELLED) }, label = { Text(stringResource(R.string.filter_cancelled)) }) }
+            }
+
+            // Multi-select Category Filter Row
+            if (activeTaskCategories.isNotEmpty()) {
+                val darkTheme = isAppInDarkTheme()
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedCategoryIds.isNotEmpty()) {
+                        item(key = "reset_cats") {
+                            AssistChip(
+                                onClick = { viewModel.clearCategoryFilter() },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                                },
+                                label = { Text(stringResource(R.string.day_lens_reset)) }
+                            )
+                        }
+                    }
+                    items(activeTaskCategories, key = { it.id }) { cat ->
+                        val isSelected = cat.id in selectedCategoryIds
+                        val contentColor = remember(cat.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                        }
+                        val containerColor = remember(cat.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                        }
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { viewModel.toggleCategoryFilter(cat.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                CategoryIcon(
+                                    iconKey = cat.icon,
+                                    tint = contentColor,
+                                    size = 15.dp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = containerColor,
+                                selectedLabelColor = contentColor
+                            ),
+                            label = { Text(cat.name, maxLines = 1) }
+                        )
+                    }
+                    item(key = TasksViewModel.UNCATEGORIZED_ID) {
+                        FilterChip(
+                            selected = TasksViewModel.UNCATEGORIZED_ID in selectedCategoryIds,
+                            onClick = { viewModel.toggleCategoryFilter(TasksViewModel.UNCATEGORIZED_ID) },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(R.string.filter_uncategorized)) }
+                        )
+                    }
+                }
+            }
+
+            // #Tags Filter Row
+            if (availableTags.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(availableTags, key = { "tag_${it.lowercase()}" }) { tag ->
+                        FilterChip(
+                            selected = selectedTag.equals(tag, ignoreCase = true),
+                            onClick = { viewModel.toggleTagFilter(tag) },
+                            shape = RoundedCornerShape(10.dp),
+                            label = { Text("#$tag", maxLines = 1) }
+                        )
+                    }
+                }
             }
 
             if (groupedTasks.isEmpty()) {

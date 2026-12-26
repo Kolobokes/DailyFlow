@@ -24,6 +24,7 @@ import com.dailyflow.app.focus.FocusTimerManager
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.util.ScheduleShiftHelper
+import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -128,7 +129,8 @@ class HomeViewModel @Inject constructor(
         priority: Priority,
         reminderEnabled: Boolean,
         reminderMinutes: Int?,
-        externalCalendarId: Long? = null
+        externalCalendarId: Long? = null,
+        tags: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             val now = LocalDateTime.now()
@@ -144,6 +146,7 @@ class HomeViewModel @Inject constructor(
                 priority = priority,
                 status = TaskStatus.PENDING,
                 externalCalendarId = externalCalendarId,
+                tags = TagParser.mergeTags(tags),
                 createdAt = now,
                 updatedAt = now
             )
@@ -157,7 +160,8 @@ class HomeViewModel @Inject constructor(
         content: String,
         categoryId: String?,
         dateTime: LocalDateTime?,
-        isChecklist: Boolean
+        isChecklist: Boolean,
+        tags: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             val now = LocalDateTime.now()
@@ -177,6 +181,7 @@ class HomeViewModel @Inject constructor(
                 dateTime = dateTime,
                 isChecklist = isChecklist,
                 checklistItems = items,
+                tags = TagParser.mergeTags(tags),
                 createdAt = now,
                 updatedAt = now
             )
@@ -225,6 +230,17 @@ class HomeViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    val suggestedTags: StateFlow<List<String>> = combine(
+        taskRepository.getAllTasksSortedByDate(),
+        noteRepository.getAllNotes()
+    ) { tasks, notes ->
+        TagParser.collectSuggestions(tasks.map { it.tags } + notes.map { it.tags })
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     val tasksForSelectedDate: StateFlow<List<Task>> = selectedDate
         .map { it.toLocalDate() }

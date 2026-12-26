@@ -39,6 +39,7 @@ import com.dailyflow.app.ui.theme.MediumPriorityColor
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.util.CategoryMatcher
 import com.dailyflow.app.util.QuickAddParser
+import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
 import com.dailyflow.app.util.VoiceParser
@@ -65,6 +66,7 @@ fun QuickAddBottomSheet(
     defaultReminderMinutes: Int,
     writableCalendars: List<DeviceCalendar> = emptyList(),
     defaultCalendarId: Long? = null,
+    suggestedTags: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onCreateTask: (
         title: String,
@@ -75,14 +77,16 @@ fun QuickAddBottomSheet(
         priority: Priority,
         reminderEnabled: Boolean,
         reminderMinutes: Int?,
-        externalCalendarId: Long?
+        externalCalendarId: Long?,
+        tags: List<String>
     ) -> Unit,
     onCreateNote: (
         title: String,
         content: String,
         categoryId: String?,
         dateTime: LocalDateTime?,
-        isChecklist: Boolean
+        isChecklist: Boolean,
+        tags: List<String>
     ) -> Unit,
     onOpenFullTaskForm: (date: LocalDate, startTime: LocalTime, endTime: LocalTime) -> Unit,
     onOpenFullNoteForm: (categoryId: String?) -> Unit,
@@ -111,6 +115,7 @@ fun QuickAddBottomSheet(
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var manualCategoryOverride by remember { mutableStateOf(false) }
+    var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedCalendarId by remember(defaultCalendarId, writableCalendars) {
         mutableStateOf(
             defaultCalendarId?.takeIf { id -> writableCalendars.any { it.id == id } }
@@ -173,6 +178,14 @@ fun QuickAddBottomSheet(
         else -> durationMinutes
     }
 
+    val effectiveTags = remember(selectedTags, parsed, ignoreParsing) {
+        if (!ignoreParsing && parsed != null && parsed.detectedTags.isNotEmpty()) {
+            TagParser.mergeTags(selectedTags, parsed.detectedTags)
+        } else {
+            selectedTags
+        }
+    }
+
     val effectiveCalendarId = when {
         !manualCalendarOverride &&
             effectiveCategory?.defaultCalendarId != null &&
@@ -211,10 +224,11 @@ fun QuickAddBottomSheet(
                     priority,
                     reminderEnabled,
                     if (reminderEnabled) defaultReminderMinutes else null,
-                    effectiveCalendarId
+                    effectiveCalendarId,
+                    effectiveTags
                 )
             } else {
-                val finalNoteTitle = if (!ignoreParsing && parsed != null && parsed.matchedCategoryExplicitly) {
+                val finalNoteTitle = if (!ignoreParsing && parsed != null && (parsed.matchedCategoryExplicitly || parsed.detectedTags.isNotEmpty())) {
                     parsed.cleanTitle
                 } else {
                     trimmedTitle
@@ -224,7 +238,8 @@ fun QuickAddBottomSheet(
                     noteContent.trim(),
                     effectiveCategoryId,
                     if (noteLinkToDay) effectiveDate.atStartOfDay() else null,
-                    noteIsChecklist
+                    noteIsChecklist,
+                    effectiveTags
                 )
             }
             onDismiss()
@@ -331,7 +346,12 @@ fun QuickAddBottomSheet(
                                     forTasks = false,
                                     forNotes = true
                                 )
-                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else cmd.parsedNote.title
+                                val afterCat = if (catMatch.matchedExplicitly) catMatch.cleanedText else cmd.parsedNote.title
+                                val tagExtract = TagParser.extract(afterCat)
+                                rawTitle = if (tagExtract.tags.isNotEmpty()) tagExtract.cleanedText else afterCat
+                                if (tagExtract.tags.isNotEmpty()) {
+                                    selectedTags = TagParser.mergeTags(selectedTags, tagExtract.tags)
+                                }
                                 catMatch.category?.let { cat ->
                                     selectedCategoryId = cat.id
                                     manualCategoryOverride = true
@@ -351,7 +371,12 @@ fun QuickAddBottomSheet(
                                     forTasks = true,
                                     forNotes = false
                                 )
-                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedVoice.title
+                                val afterCat = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedVoice.title
+                                val tagExtract = TagParser.extract(afterCat)
+                                rawTitle = if (tagExtract.tags.isNotEmpty()) tagExtract.cleanedText else afterCat
+                                if (tagExtract.tags.isNotEmpty()) {
+                                    selectedTags = TagParser.mergeTags(selectedTags, tagExtract.tags)
+                                }
                                 parsedVoice.description?.let { desc ->
                                     taskDescription = desc
                                 }
@@ -381,7 +406,12 @@ fun QuickAddBottomSheet(
                                     forTasks = false,
                                     forNotes = true
                                 )
-                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedNote.title
+                                val afterCat = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedNote.title
+                                val tagExtract = TagParser.extract(afterCat)
+                                rawTitle = if (tagExtract.tags.isNotEmpty()) tagExtract.cleanedText else afterCat
+                                if (tagExtract.tags.isNotEmpty()) {
+                                    selectedTags = TagParser.mergeTags(selectedTags, tagExtract.tags)
+                                }
                                 catMatch.category?.let { cat ->
                                     selectedCategoryId = cat.id
                                     manualCategoryOverride = true
@@ -459,7 +489,8 @@ fun QuickAddBottomSheet(
                             p.detectedTime?.let { t -> add(t.format(timeFormatter)) }
                             p.detectedDurationMinutes?.let { m -> add("${m}м") }
                         }
-                        p.detectedCategoryName?.let { catName -> add("#$catName") }
+                        p.detectedCategoryName?.let { catName -> add(catName) }
+                        p.detectedTags.forEach { tag -> add("#$tag") }
                     }
                     if (summaryParts.isNotEmpty()) {
                     Surface(
@@ -784,6 +815,14 @@ fun QuickAddBottomSheet(
                     }
                 }
             }
+
+            // Compact #tags row
+            TagEditorSection(
+                selectedTags = effectiveTags,
+                suggestedTags = suggestedTags,
+                onTagsChanged = { updated -> selectedTags = updated },
+                compact = true
+            )
 
             // Google Calendar placement selector (for Task mode)
             if (mode == QuickAddMode.TASK && writableCalendars.isNotEmpty()) {

@@ -87,6 +87,7 @@ fun TaskDetailScreen(
     var description by remember { mutableStateOf<String?>("") }
     var priority by remember { mutableStateOf(Priority.LOW) }
     var selectedCategory by remember { mutableStateOf<com.dailyflow.app.data.model.Category?>(null) }
+    var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
     var startDateTime by remember { mutableStateOf<LocalDateTime?>(null) }
     var endDateTime by remember { mutableStateOf<LocalDateTime?>(null) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
@@ -225,6 +226,7 @@ fun TaskDetailScreen(
             description = task.description
             priority = task.priority
             selectedCategory = uiState.categories.find { it.id == task.categoryId }
+            selectedTags = task.tags
             selectedCalendarId = task.externalCalendarId
             startDateTime = task.startDateTime
             endDateTime = task.endDateTime
@@ -323,7 +325,8 @@ fun TaskDetailScreen(
                     repeatOccurrenceCount = repeatOccurrenceCount.toIntOrNull()
                 ),
                 attachedFileName = attachedFileName,
-                externalCalendarId = selectedCalendarId
+                externalCalendarId = selectedCalendarId,
+                tags = selectedTags
             )
         }
     }
@@ -604,6 +607,12 @@ fun TaskDetailScreen(
                         }
                     )
                 }
+
+                com.dailyflow.app.ui.components.TagEditorSection(
+                    selectedTags = selectedTags,
+                    suggestedTags = uiState.suggestedTags,
+                    onTagsChanged = { selectedTags = it }
+                )
 
                 if (uiState.writableCalendars.isNotEmpty()) {
                     val selectedCal = uiState.writableCalendars.find { it.id == selectedCalendarId }

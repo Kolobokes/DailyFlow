@@ -11,6 +11,7 @@ import com.dailyflow.app.data.repository.NoteRepository
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.util.FileStorageManager
+import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,8 @@ data class NoteDetailUiState(
     val isNewNote: Boolean = true,
     val isLoading: Boolean = true,
     val isChecklist: Boolean = false,
-    val checklistItems: List<ChecklistItem> = emptyList()
+    val checklistItems: List<ChecklistItem> = emptyList(),
+    val suggestedTags: List<String> = emptyList()
 )
 
 @HiltViewModel
@@ -50,6 +52,8 @@ class NoteDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val categories = categoryRepository.getNoteCategories().first()
+            val allNotes = noteRepository.getAllNotes().first()
+            val suggestedTags = TagParser.collectSuggestions(allNotes.map { it.tags })
             if (noteId != null) {
                 val note = noteRepository.getNoteById(noteId)
                 _uiState.value = NoteDetailUiState(
@@ -58,10 +62,16 @@ class NoteDetailViewModel @Inject constructor(
                     isNewNote = false,
                     isLoading = false,
                     isChecklist = note?.isChecklist ?: false,
-                    checklistItems = note?.checklistItems ?: emptyList()
+                    checklistItems = note?.checklistItems ?: emptyList(),
+                    suggestedTags = suggestedTags
                 )
             } else {
-                _uiState.value = NoteDetailUiState(categories = categories, isNewNote = true, isLoading = false)
+                _uiState.value = NoteDetailUiState(
+                    categories = categories,
+                    isNewNote = true,
+                    isLoading = false,
+                    suggestedTags = suggestedTags
+                )
             }
         }
     }
@@ -79,7 +89,8 @@ class NoteDetailViewModel @Inject constructor(
         isChecklist: Boolean,
         checklistItems: List<ChecklistItem>,
         attachedFileName: String? = null,
-        noteIdForNewNote: String? = null
+        noteIdForNewNote: String? = null,
+        tags: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             val finalNoteId = noteId ?: noteIdForNewNote ?: UUID.randomUUID().toString()
@@ -102,6 +113,7 @@ class NoteDetailViewModel @Inject constructor(
                     isChecklist = isChecklist,
                     checklistItems = checklistItems,
                     attachedFileUri = attachedFileName,
+                    tags = TagParser.mergeTags(tags),
                     createdAt = now,
                     updatedAt = now
                 )
@@ -115,6 +127,7 @@ class NoteDetailViewModel @Inject constructor(
                     isChecklist = isChecklist,
                     checklistItems = checklistItems,
                     attachedFileUri = attachedFileName,
+                    tags = TagParser.mergeTags(tags),
                     updatedAt = now
                 )
             }

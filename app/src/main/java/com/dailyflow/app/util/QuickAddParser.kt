@@ -11,13 +11,15 @@ data class QuickAddParseResult(
     val detectedDurationMinutes: Int? = null,
     val detectedCategoryId: String? = null,
     val detectedCategoryName: String? = null,
-    val matchedCategoryExplicitly: Boolean = false
+    val matchedCategoryExplicitly: Boolean = false,
+    val detectedTags: List<String> = emptyList()
 ) {
     val hasAnyDetection: Boolean
         get() = detectedDate != null ||
             detectedTime != null ||
             detectedDurationMinutes != null ||
-            detectedCategoryId != null
+            detectedCategoryId != null ||
+            detectedTags.isNotEmpty()
 }
 
 object QuickAddParser {
@@ -74,6 +76,13 @@ object QuickAddParser {
         }
         if (categoryMatch != null && categoryMatch.matchedExplicitly) {
             working = categoryMatch.cleanedText
+        }
+
+        // 0b. Extract remaining #hashtags as lightweight tags
+        val tagExtraction = TagParser.extract(working)
+        val detectedTags = tagExtraction.tags
+        if (detectedTags.isNotEmpty()) {
+            working = tagExtraction.cleanedText
         }
 
         // 1. Date keywords (check "послезавтра" before "завтра")
@@ -133,7 +142,8 @@ object QuickAddParser {
             detectedDurationMinutes = detectedDuration,
             detectedCategoryId = categoryMatch?.category?.id,
             detectedCategoryName = categoryMatch?.category?.name,
-            matchedCategoryExplicitly = categoryMatch?.matchedExplicitly == true
+            matchedCategoryExplicitly = categoryMatch?.matchedExplicitly == true,
+            detectedTags = detectedTags
         )
     }
 }

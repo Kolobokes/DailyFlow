@@ -97,6 +97,8 @@ fun NoteDetailScreen(
     val checklistItems = remember { mutableStateListOf<ChecklistItem>() }
     var attachedFileName by remember { mutableStateOf<String?>(null) }
     var attachedFileDisplayName by remember { mutableStateOf<String?>(null) }
+    var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
+    var initialTags by remember { mutableStateOf<List<String>>(emptyList()) }
     val currentNoteId = remember(uiState.note?.id) { 
         uiState.note?.id ?: UUID.randomUUID().toString() 
     }
@@ -195,6 +197,8 @@ fun NoteDetailScreen(
             initialDateTime = note.dateTime
             initialIsCompleted = note.isCompleted
             initialAttachedFileUri = note.attachedFileUri
+            selectedTags = note.tags
+            initialTags = note.tags
         } else {
             // Для новой заметки начальные значения пустые
             initialTitle = ""
@@ -203,6 +207,8 @@ fun NoteDetailScreen(
             initialDateTime = null
             initialIsCompleted = false
             initialAttachedFileUri = null
+            selectedTags = emptyList()
+            initialTags = emptyList()
         }
         isChecklist = uiState.isChecklist
         initialIsChecklist = uiState.isChecklist
@@ -237,6 +243,7 @@ fun NoteDetailScreen(
                 isCompleted != initialIsCompleted ||
                 isChecklist != initialIsChecklist ||
                 attachedFileName != initialAttachedFileUri ||
+                selectedTags != initialTags ||
                 checklistItems.size != initialChecklistItems.size ||
                 checklistItems.zip(initialChecklistItems).any { (current, initial) ->
                     current.text != initial.text || current.isChecked != initial.isChecked
@@ -264,7 +271,8 @@ fun NoteDetailScreen(
             isChecklist = isChecklist,
             checklistItems = sanitizedChecklist(checklistItems),
             attachedFileName = attachedFileName,
-            noteIdForNewNote = if (uiState.isNewNote) currentNoteId else null
+            noteIdForNewNote = if (uiState.isNewNote) currentNoteId else null,
+            tags = selectedTags
         )
         navController.popBackStack()
     }
@@ -521,6 +529,12 @@ fun NoteDetailScreen(
                     }
                 )
             }
+
+            com.dailyflow.app.ui.components.TagEditorSection(
+                selectedTags = selectedTags,
+                suggestedTags = uiState.suggestedTags,
+                onTagsChanged = { selectedTags = it }
+            )
 
             // index 2: checklist switch
             Row(

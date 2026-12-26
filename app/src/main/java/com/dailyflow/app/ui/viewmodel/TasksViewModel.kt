@@ -8,6 +8,7 @@ import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -28,6 +30,10 @@ class TasksViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository
 ) : ViewModel() {
 
+    companion object {
+        const val UNCATEGORIZED_ID = "__UNCATEGORIZED__"
+    }
+
     enum class StatusFilter { ALL, OVERDUE, COMPLETED, CANCELLED }
 
     private val _filterDate = MutableStateFlow<LocalDate?>(null)
@@ -36,6 +42,12 @@ class TasksViewModel @Inject constructor(
     private val _statusFilter = MutableStateFlow(StatusFilter.ALL)
     val statusFilter: StateFlow<StatusFilter> = _statusFilter.asStateFlow()
 
+    private val _selectedCategoryIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedCategoryIds: StateFlow<Set<String>> = _selectedCategoryIds.asStateFlow()
+
+    private val _selectedTag = MutableStateFlow<String?>(null)
+    val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
+
     private val allTasks: StateFlow<List<Task>> = taskRepository.getAllTasksSortedByDate()
         .stateIn(
             scope = viewModelScope,
@@ -43,9 +55,21 @@ class TasksViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val availableTags: StateFlow<List<String>> = allTasks
+        .map { tasks -> TagParser.collectSuggestions(tasks.map { it.tags }, limit = 20) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     val groupedTasks: StateFlow<Map<LocalDate, List<Task>>> = combine(
-        allTasks, filterDate, statusFilter
-    ) { tasks, date, statusFilter ->
+        allTasks,
+        filterDate,
+        statusFilter,
+        selectedCategoryIds,
+        selectedTag
+    ) { tasks, date, statusFilter, catIds, tag ->
         val now = java.time.LocalDateTime.now()
         val filteredByStatus = when (statusFilter) {
             StatusFilter.ALL -> tasks
@@ -55,7 +79,18 @@ class TasksViewModel @Inject constructor(
         }
         val filteredTasks = filteredByStatus.filter { task ->
             val matchesDate = date?.let { task.startDateTime?.toLocalDate() == it } ?: true
-            matchesDate
+            val matchesCategory = if (catIds.isEmpty()) {
+                true
+            } else {
+                val isUncat = task.categoryId.isNullOrBlank()
+                (isUncat && UNCATEGORIZED_ID in catIds) || (!isUncat && task.categoryId in catIds)
+            }
+            val matchesTag = if (tag.isNullOrBlank()) {
+                true
+            } else {
+                task.tags.any { it.equals(tag, ignoreCase = true) }
+            }
+            matchesDate && matchesCategory && matchesTag
         }
         filteredTasks.filter { it.startDateTime != null }
             .groupBy { it.startDateTime!!.toLocalDate() }
@@ -79,6 +114,23 @@ class TasksViewModel @Inject constructor(
 
     fun setStatusFilter(filter: StatusFilter) {
         _statusFilter.value = filter
+    }
+
+    fun toggleCategoryFilter(categoryId: String) {
+        val current = _selectedCategoryIds.value
+        _selectedCategoryIds.value = if (categoryId in current) current - categoryId else current + categoryId
+    }
+
+    fun clearCategoryFilter() {
+        _selectedCategoryIds.value = emptySet()
+    }
+
+    fun toggleTagFilter(tag: String) {
+        _selectedTag.value = if (_selectedTag.value.equals(tag, ignoreCase = true)) null else tag
+    }
+
+    fun clearTagFilter() {
+        _selectedTag.value = null
     }
 
     private val _recurringActionDialog = MutableSharedFlow<RecurringActionDialogState>()

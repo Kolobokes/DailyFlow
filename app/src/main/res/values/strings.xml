@@ -525,4 +525,13 @@
     <string name="category_default_calendar_inherit">App default</string>
     <string name="category_keywords_label">Auto-match keywords</string>
     <string name="category_keywords_hint">e.g. sync, client, release</string>
+
+    <!-- Tags & Multi-Filtering (Stage K4) -->
+    <string name="tags_section_title">Tags</string>
+    <string name="tags_add_chip">#Tag</string>
+    <string name="tags_input_hint">Add tag (e.g. call, office)…</string>
+    <string name="filter_uncategorized">Uncategorized</string>
+    <string name="day_lens_cd">Filter day by category or tag</string>
+    <string name="day_lens_active_prefix">Filter:</string>
+    <string name="day_lens_reset">Reset</string>
 </resources>

@@ -308,6 +308,13 @@ fun TaskCard(
                         }
                     }
                 }
+                if (!isTimelineCompact && task.tags.isNotEmpty()) {
+                    TagPillsRow(
+                        tags = task.tags,
+                        maxVisible = 3,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
 
             // Optional Focus quick-launch button for active/pending tasks

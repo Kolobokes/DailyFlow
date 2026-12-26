@@ -19,6 +19,7 @@ import com.dailyflow.app.data.repository.RecurringUpdateRequest
 import com.dailyflow.app.notifications.ReminderScheduler
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.util.FileStorageManager
+import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,7 +53,8 @@ data class TaskDetailUiState(
     val recurrenceRule: RecurrenceRule? = null,
     val createdOccurrences: Int = 0,
     val writableCalendars: List<DeviceCalendar> = emptyList(),
-    val defaultExportCalendarId: Long? = null
+    val defaultExportCalendarId: Long? = null,
+    val suggestedTags: List<String> = emptyList()
 )
 
 @HiltViewModel
@@ -90,6 +92,8 @@ class TaskDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val categories = categoryRepository.getTaskCategories().first()
+            val allTasks = taskRepository.getAllTasksSortedByDate().first()
+            val suggestedTags = TagParser.collectSuggestions(allTasks.map { it.tags })
             val calSync = settingsManager.calendarSyncSettings.first()
             val writableCalendars = if (calSync.isEnabled && deviceCalendarRepository.hasWritePermission()) {
                 deviceCalendarRepository.getDeviceCalendars().filter { it.isWritable }
@@ -107,7 +111,8 @@ class TaskDetailViewModel @Inject constructor(
                     isRecurring = task?.seriesId != null,
                     recurrenceRule = template?.recurrenceRule,
                     writableCalendars = writableCalendars,
-                    defaultExportCalendarId = calSync.defaultExportCalendarId
+                    defaultExportCalendarId = calSync.defaultExportCalendarId,
+                    suggestedTags = suggestedTags
                 )
             } else {
                 val defaultDate = selectedDate?.let { LocalDate.parse(it) }
@@ -123,7 +128,8 @@ class TaskDetailViewModel @Inject constructor(
                     defaultEndTime = defaultEndTime,
                     defaultReminderMinutes = defaultReminderMinutes,
                     writableCalendars = writableCalendars,
-                    defaultExportCalendarId = calSync.defaultExportCalendarId
+                    defaultExportCalendarId = calSync.defaultExportCalendarId,
+                    suggestedTags = suggestedTags
                 )
             }
         }
@@ -154,7 +160,8 @@ class TaskDetailViewModel @Inject constructor(
         recurrenceRule: RecurrenceRule?,
         scope: RecurrenceScope? = null,
         attachedFileName: String? = null,
-        externalCalendarId: Long? = null
+        externalCalendarId: Long? = null,
+        tags: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             val needsExactAlarmPermission = reminderEnabled &&
@@ -203,7 +210,8 @@ class TaskDetailViewModel @Inject constructor(
                     reminderMinutes = reminderMinutes,
                     priority = priority,
                     attachedFileUri = attachedFileName,
-                    externalCalendarId = externalCalendarId
+                    externalCalendarId = externalCalendarId,
+                    tags = TagParser.mergeTags(tags)
                 )
             } else {
                 _uiState.value.task!!.copy(
@@ -216,7 +224,8 @@ class TaskDetailViewModel @Inject constructor(
                     reminderMinutes = reminderMinutes,
                     priority = priority,
                     attachedFileUri = attachedFileName,
-                    externalCalendarId = externalCalendarId
+                    externalCalendarId = externalCalendarId,
+                    tags = TagParser.mergeTags(tags)
                 )
             }
 

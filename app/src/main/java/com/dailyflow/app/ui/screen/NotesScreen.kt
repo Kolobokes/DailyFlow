@@ -27,9 +27,11 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Category
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.dailyflow.app.ui.components.CategoryBadgePill
 import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.TagPillsRow
 import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.navigation.Screen
@@ -44,7 +46,10 @@ fun NotesScreen(navController: NavController) {
     val viewModel: NotesViewModel = hiltViewModel()
     val filteredNotes by viewModel.filteredNotes.collectAsState()
     val categories by viewModel.categories.collectAsState()
+    val categoryNoteCounts by viewModel.categoryNoteCounts.collectAsState()
+    val availableTags by viewModel.availableTags.collectAsState()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsState()
+    val selectedTag by viewModel.selectedTag.collectAsState()
     val showCompleted by viewModel.showCompleted.collectAsState()
     val hasDateFilter = viewModel.hasDateFilter
     var menuExpanded by remember { mutableStateOf(false) }
@@ -117,6 +122,7 @@ fun NotesScreen(navController: NavController) {
                 }
                 items(categories) { category ->
                     val darkTheme = isAppInDarkTheme()
+                    val count = categoryNoteCounts[category.id] ?: 0
                     val catContent = remember(category.color, darkTheme) {
                         CategoryColorPalette.adaptiveContentColor(category.color, darkTheme)
                     }
@@ -127,6 +133,7 @@ fun NotesScreen(navController: NavController) {
                         modifier = Modifier.height(34.dp),
                         selected = selectedCategoryId == category.id,
                         onClick = { viewModel.selectCategory(category.id) },
+                        shape = RoundedCornerShape(12.dp),
                         leadingIcon = {
                             CategoryIcon(
                                 iconKey = category.icon,
@@ -136,7 +143,7 @@ fun NotesScreen(navController: NavController) {
                         },
                         label = {
                             Text(
-                                text = category.name,
+                                text = if (count > 0) "${category.name} · $count" else category.name,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -148,6 +155,26 @@ fun NotesScreen(navController: NavController) {
                             labelColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
+                }
+            }
+
+            if (availableTags.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(availableTags, key = { "note_tag_${it.lowercase()}" }) { tag ->
+                        FilterChip(
+                            selected = selectedTag.equals(tag, ignoreCase = true),
+                            onClick = { viewModel.toggleTag(tag) },
+                            shape = RoundedCornerShape(10.dp),
+                            label = { Text("#$tag", maxLines = 1) }
+                        )
+                    }
                 }
             }
 
@@ -214,6 +241,11 @@ fun NoteListItem(note: Note, category: Category?, navController: NavController) 
                 Text(text = note.content, style = MaterialTheme.typography.bodyMedium, maxLines = 5, textDecoration = textDecoration)
             }
             
+            if (note.tags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                TagPillsRow(tags = note.tags, maxVisible = 4)
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
             
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {

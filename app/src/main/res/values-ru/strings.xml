@@ -521,4 +521,13 @@
     <string name="category_default_calendar_inherit">Как обычно</string>
     <string name="category_keywords_label">Ключевые слова для автоподбора</string>
     <string name="category_keywords_hint">напр. созвон, клиент, релиз</string>
+
+    <!-- Tags & Multi-Filtering (Stage K4) -->
+    <string name="tags_section_title">Теги</string>
+    <string name="tags_add_chip">#Тег</string>
+    <string name="tags_input_hint">Добавить тег (напр. звонок, офис)…</string>
+    <string name="filter_uncategorized">Без категории</string>
+    <string name="day_lens_cd">Фильтр дня по категории или тегу</string>
+    <string name="day_lens_active_prefix">Линза:</string>
+    <string name="day_lens_reset">Сбросить</string>
 </resources>

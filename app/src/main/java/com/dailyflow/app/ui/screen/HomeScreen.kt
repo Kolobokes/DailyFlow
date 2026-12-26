@@ -58,11 +58,14 @@ import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
+import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.components.VoiceCommandSheet
+import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
+import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.ui.viewmodel.HomeViewModel
 import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
@@ -70,6 +73,7 @@ import com.dailyflow.app.ui.viewmodel.RecurringActionType
 import com.dailyflow.app.util.HeroTaskInfo
 import com.dailyflow.app.util.CategoryMatcher
 import com.dailyflow.app.util.ScheduleShiftHelper
+import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
 import com.himanshoe.kalendar.Kalendar
@@ -119,6 +123,7 @@ fun HomeScreen(
     val externalEvents by viewModel.externalEventsForSelectedDate.collectAsState()
     val writableCalendars by viewModel.writableCalendars.collectAsState()
     val calendarSyncSettings by viewModel.calendarSyncSettings.collectAsState()
+    val suggestedTags by viewModel.suggestedTags.collectAsState()
 
     val (allDayExternalEvents, timedExternalEvents) = remember(externalEvents) {
         CalendarSyncHelper.splitAllDayAndTimedEvents(externalEvents)
@@ -136,6 +141,9 @@ fun HomeScreen(
     }
 
     var showCalendar by remember { mutableStateOf(false) }
+    var showDayLens by remember { mutableStateOf(false) }
+    var lensCategoryId by remember { mutableStateOf<String?>(null) }
+    var lensTag by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
     var showVoiceCommandSheet by remember { mutableStateOf(false) }
@@ -190,8 +198,27 @@ fun HomeScreen(
         if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
     }
 
-    val heroInfo = remember(tasks, currentDateTime, isToday) {
-        if (isToday) ScheduleShiftHelper.findHeroTask(tasks, currentDateTime) else null
+    val isLensActive = lensCategoryId != null || lensTag != null
+    val displayedTasks = remember(tasks, lensCategoryId, lensTag) {
+        if (!isLensActive) {
+            tasks
+        } else {
+            tasks.filter { task ->
+                val catOk = lensCategoryId == null || task.categoryId == lensCategoryId
+                val tagOk = lensTag == null || task.tags.any { it.equals(lensTag, ignoreCase = true) }
+                catOk && tagOk
+            }
+        }
+    }
+    val dayAvailableTags = remember(tasks) {
+        TagParser.collectSuggestions(tasks.map { it.tags }, limit = 12)
+    }
+    val activeTaskCategories = remember(categories) {
+        categories.filter { !it.isArchived && it.forTasks }
+    }
+
+    val heroInfo = remember(displayedTasks, currentDateTime, isToday) {
+        if (isToday) ScheduleShiftHelper.findHeroTask(displayedTasks, currentDateTime) else null
     }
 
     val activeTaskCount = remember(tasks) { tasks.count { it.status != TaskStatus.CANCELLED } }
@@ -331,13 +358,16 @@ fun HomeScreen(
                     forTasks = false,
                     forNotes = true
                 )
-                val finalNoteTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else command.parsedNote.title
+                val afterCat = if (catMatch.matchedExplicitly) catMatch.cleanedText else command.parsedNote.title
+                val tagExtract = TagParser.extract(afterCat)
+                val finalNoteTitle = if (tagExtract.tags.isNotEmpty()) tagExtract.cleanedText else afterCat
                 viewModel.quickAddNote(
                     title = finalNoteTitle,
                     content = if (command.parsedNote.content != command.parsedNote.title) command.parsedNote.content else "",
                     categoryId = catMatch.category?.id,
                     dateTime = (command.parsedNote.date ?: selectedLocalDate).atStartOfDay(),
-                    isChecklist = command.isChecklist
+                    isChecklist = command.isChecklist,
+                    tags = tagExtract.tags
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(
@@ -359,7 +389,9 @@ fun HomeScreen(
                     forTasks = true,
                     forNotes = false
                 ).category
-                val finalTaskTitle = if (titleCatMatch.matchedExplicitly) titleCatMatch.cleanedText else parsed.title
+                val afterCat = if (titleCatMatch.matchedExplicitly) titleCatMatch.cleanedText else parsed.title
+                val tagExtract = TagParser.extract(afterCat)
+                val finalTaskTitle = if (tagExtract.tags.isNotEmpty()) tagExtract.cleanedText else afterCat
                 val startDt = parsed.dateTime ?: LocalDateTime.of(selectedLocalDate, nextSuggestedStartTime())
                 val duration = (parsed.durationMinutes ?: resolvedCategory?.defaultDurationMinutes ?: 60).toLong()
                 val endDt = startDt.plusMinutes(duration)
@@ -378,7 +410,8 @@ fun HomeScreen(
                     priority = parsed.priority,
                     reminderEnabled = false,
                     reminderMinutes = null,
-                    externalCalendarId = resolvedCalId
+                    externalCalendarId = resolvedCalId,
+                    tags = tagExtract.tags
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(
@@ -422,11 +455,17 @@ fun HomeScreen(
                 completedCount = completedTaskCount,
                 totalCount = activeTaskCount,
                 showCalendar = showCalendar,
+                isLensActive = isLensActive,
+                showDayLens = showDayLens,
                 locale = currentLocale,
                 onDateClick = { showDatePicker = true },
                 onTodayClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.selectToday()
+                },
+                onToggleLens = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showDayLens = !showDayLens
                 },
                 onVoiceClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -460,6 +499,80 @@ fun HomeScreen(
                 onPreviousWeek = { viewModel.selectPreviousWeek() },
                 onNextWeek = { viewModel.selectNextWeek() }
             )
+
+            // Expandable Day Lens strip (Category / #Tag filter)
+            AnimatedVisibility(
+                visible = (showDayLens || isLensActive) && (activeTaskCategories.isNotEmpty() || dayAvailableTags.isNotEmpty()),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                val darkTheme = isAppInDarkTheme()
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isLensActive) {
+                        item(key = "lens_reset") {
+                            AssistChip(
+                                onClick = {
+                                    lensCategoryId = null
+                                    lensTag = null
+                                    showDayLens = false
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                                },
+                                label = { Text(stringResource(R.string.day_lens_reset)) }
+                            )
+                        }
+                    }
+                    items(activeTaskCategories, key = { "lens_cat_${it.id}" }) { cat ->
+                        val isSelected = lensCategoryId == cat.id
+                        val contentColor = remember(cat.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                        }
+                        val containerColor = remember(cat.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                        }
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                lensCategoryId = if (isSelected) null else cat.id
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                CategoryIcon(
+                                    iconKey = cat.icon,
+                                    tint = contentColor,
+                                    size = 15.dp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = containerColor,
+                                selectedLabelColor = contentColor
+                            ),
+                            label = { Text(cat.name, maxLines = 1) }
+                        )
+                    }
+                    items(dayAvailableTags, key = { "lens_tag_${it.lowercase()}" }) { tag ->
+                        val isSelected = lensTag.equals(tag, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                lensTag = if (isSelected) null else tag
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            label = { Text("#$tag", maxLines = 1) }
+                        )
+                    }
+                }
+            }
 
             // Collapsible full month calendar
             AnimatedVisibility(
@@ -683,8 +796,8 @@ fun HomeScreen(
             // Timeline canvas
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 VerticalTimeline(
-                    tasks = tasks,
-                    externalEvents = timedExternalEvents,
+                    tasks = displayedTasks,
+                    externalEvents = if (isLensActive) emptyList() else timedExternalEvents,
                     categories = categories,
                     selectedDate = selectedLocalDate,
                     currentDateTime = currentDateTime,
@@ -722,8 +835,9 @@ fun HomeScreen(
             defaultReminderMinutes = defaultReminderMinutes,
             writableCalendars = writableCalendars,
             defaultCalendarId = calendarSyncSettings.defaultExportCalendarId,
+            suggestedTags = suggestedTags,
             onDismiss = { showQuickAdd = false },
-            onCreateTask = { title, description, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId ->
+            onCreateTask = { title, description, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId, tags ->
                 viewModel.quickAddTask(
                     title = title,
                     description = description,
@@ -733,19 +847,21 @@ fun HomeScreen(
                     priority = priority,
                     reminderEnabled = reminderEnabled,
                     reminderMinutes = reminderMinutes,
-                    externalCalendarId = externalCalendarId
+                    externalCalendarId = externalCalendarId,
+                    tags = tags
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.quick_add_task_created))
                 }
             },
-            onCreateNote = { title, content, categoryId, dateTime, isChecklist ->
+            onCreateNote = { title, content, categoryId, dateTime, isChecklist, tags ->
                 viewModel.quickAddNote(
                     title = title,
                     content = content,
                     categoryId = categoryId,
                     dateTime = dateTime,
-                    isChecklist = isChecklist
+                    isChecklist = isChecklist,
+                    tags = tags
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(context.getString(R.string.quick_add_note_created))
@@ -927,9 +1043,12 @@ private fun DayHeaderBar(
     completedCount: Int,
     totalCount: Int,
     showCalendar: Boolean,
+    isLensActive: Boolean,
+    showDayLens: Boolean,
     locale: Locale,
     onDateClick: () -> Unit,
     onTodayClick: () -> Unit,
+    onToggleLens: () -> Unit,
     onVoiceClick: () -> Unit,
     onToggleCalendar: () -> Unit,
     onExportPlan: () -> Unit
@@ -1016,6 +1135,18 @@ private fun DayHeaderBar(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
+        }
+
+        IconButton(onClick = onToggleLens) {
+            Icon(
+                imageVector = if (isLensActive) Icons.Default.FilterAlt else Icons.Default.FilterList,
+                contentDescription = stringResource(R.string.day_lens_cd),
+                tint = if (isLensActive || showDayLens) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
         }
 
         IconButton(onClick = onVoiceClick) {
