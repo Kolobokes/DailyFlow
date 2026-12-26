@@ -1,7 +1,9 @@
 package com.dailyflow.app.ui.screen
 
 import android.graphics.Color.parseColor
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,31 +14,44 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +60,21 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
+import com.dailyflow.app.data.model.Task
+import com.dailyflow.app.data.model.TaskStatus
+import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
+import com.dailyflow.app.ui.theme.CategoryColorPalette
+import com.dailyflow.app.ui.theme.CompletedColor
+import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.ui.viewmodel.AnalyticsPeriodPreset
 import com.dailyflow.app.ui.viewmodel.AnalyticsUiState
 import com.dailyflow.app.ui.viewmodel.AnalyticsViewModel
@@ -58,6 +82,8 @@ import com.dailyflow.app.ui.viewmodel.CategoryDistribution
 import com.dailyflow.app.ui.viewmodel.CompletionStats
 import com.dailyflow.app.ui.viewmodel.OverdueTaskItem
 import com.dailyflow.app.ui.viewmodel.WorkloadHeatmapCell
+import com.dailyflow.app.util.CategoryBalanceAnalytics
+import com.dailyflow.app.util.CategoryTimeSlice
 import java.time.Instant
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -77,10 +103,15 @@ fun AnalyticsScreen(
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val locale = remember { Locale("ru") }
+    val locale = remember(context) {
+        val appLocales = AppCompatDelegate.getApplicationLocales()
+        if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
+    }
+    val isRussian = remember(locale) { locale.language.equals("ru", ignoreCase = true) }
 
     val showStartPicker = remember { mutableStateOf(false) }
     val showEndPicker = remember { mutableStateOf(false) }
+    var drillDownSlice by remember { mutableStateOf<CategoryTimeSlice?>(null) }
 
     val hasBg = LocalHasActiveBackground.current
     val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
@@ -119,7 +150,11 @@ fun AnalyticsScreen(
 
             CompletionReportCard(stats = uiState.completionStats)
 
-            CategoryReportCard(uiState = uiState)
+            CategoryReportCard(
+                uiState = uiState,
+                isRussian = isRussian,
+                onCategoryClick = { slice -> drillDownSlice = slice }
+            )
 
             WorkloadReportCard(uiState = uiState)
 
@@ -208,6 +243,24 @@ fun AnalyticsScreen(
                 androidx.compose.material3.DatePicker(state = endPickerState)
             }
         }
+    }
+
+    drillDownSlice?.let { slice ->
+        val categoryTasks = remember(uiState.tasksInRange, slice.categoryId) {
+            uiState.tasksInRange
+                .filter { it.status != TaskStatus.CANCELLED && it.categoryId == slice.categoryId }
+                .sortedByDescending { it.startDateTime ?: it.createdAt }
+        }
+        CategoryTasksDrillDownSheet(
+            slice = slice,
+            tasks = categoryTasks,
+            isRussian = isRussian,
+            onDismiss = { drillDownSlice = null },
+            onTaskClick = { taskId ->
+                drillDownSlice = null
+                navController.navigate(Screen.TaskDetail.createRoute(taskId))
+            }
+        )
     }
 }
 
@@ -357,11 +410,31 @@ private fun CompletionReportCard(stats: CompletionStats?) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryReportCard(uiState: AnalyticsUiState) {
-    Card {
+private fun CategoryReportCard(
+    uiState: AnalyticsUiState,
+    isRussian: Boolean,
+    onCategoryClick: (CategoryTimeSlice) -> Unit
+) {
+    var modeIndex by remember { mutableStateOf(1) } // 0 = By tasks, 1 = By time
+    val balance = uiState.categoryBalance
+    val isDark = isAppInDarkTheme()
+    val fallbackColor = MaterialTheme.colorScheme.primary
+
+    val orderedSlices = remember(balance.slices, modeIndex) {
+        if (modeIndex == 1) {
+            balance.slices.sortedByDescending { it.plannedMinutes }
+        } else {
+            balance.slices.sortedByDescending { it.count }
+        }
+    }
+
+    Card(shape = RoundedCornerShape(22.dp)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -369,19 +442,288 @@ private fun CategoryReportCard(uiState: AnalyticsUiState) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = stringResource(R.string.analytics_total_tasks, uiState.totalTasks),
-                style = MaterialTheme.typography.bodyMedium
-            )
 
-            if (uiState.categoryDistribution.isEmpty()) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = modeIndex == 0,
+                    onClick = { modeIndex = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    label = { Text(stringResource(R.string.analytics_mode_tasks)) }
+                )
+                SegmentedButton(
+                    selected = modeIndex == 1,
+                    onClick = { modeIndex = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    label = { Text(stringResource(R.string.analytics_mode_time)) }
+                )
+            }
+
+            if (orderedSlices.isEmpty()) {
                 Text(
                     text = stringResource(R.string.analytics_no_data),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                CategoryDistributionChart(uiState.categoryDistribution)
+                Text(
+                    text = if (modeIndex == 1) {
+                        stringResource(
+                            R.string.analytics_time_summary,
+                            CategoryBalanceAnalytics.formatDuration(balance.totalPlannedMinutes, isRussian),
+                            CategoryBalanceAnalytics.formatDuration(balance.totalCompletedMinutes, isRussian)
+                        )
+                    } else {
+                        stringResource(R.string.analytics_total_tasks, balance.totalTasks)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+
+                // Segmented Life-Balance Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    orderedSlices.forEach { slice ->
+                        val weightVal = if (modeIndex == 1) slice.percentByTime else slice.percentByCount
+                        if (weightVal > 0.5f) {
+                            val segColor = CategoryColorPalette.parseColor(slice.color, fallbackColor)
+                            Box(
+                                modifier = Modifier
+                                    .weight(weightVal)
+                                    .fillMaxSize()
+                                    .background(segColor)
+                            )
+                        }
+                    }
+                }
+
+                // Detailed interactive rows
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    orderedSlices.forEach { slice ->
+                        val displayName = if (slice.categoryId == null) {
+                            stringResource(R.string.analytics_uncategorized)
+                        } else {
+                            slice.name
+                        }
+                        val percent = if (modeIndex == 1) slice.percentByTime else slice.percentByCount
+                        val progress = (percent / 100f).coerceIn(0f, 1f)
+                        val barColor = CategoryColorPalette.parseColor(slice.color, fallbackColor)
+                        val readableAccent = CategoryColorPalette.adaptiveContentColor(barColor, isDark)
+                        val plannedText = CategoryBalanceAnalytics.formatDuration(slice.plannedMinutes, isRussian)
+                        val completedText = CategoryBalanceAnalytics.formatDuration(slice.completedMinutes, isRussian)
+
+                        Surface(
+                            onClick = { onCategoryClick(slice) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CategoryAvatar(
+                                        colorHex = slice.color,
+                                        iconKey = slice.icon,
+                                        size = 32.dp,
+                                        iconSize = 16.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (modeIndex == 1) {
+                                                stringResource(
+                                                    R.string.analytics_time_row_detail,
+                                                    completedText,
+                                                    plannedText,
+                                                    slice.completedCount,
+                                                    slice.count
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.analytics_tasks_row_detail,
+                                                    slice.completedCount,
+                                                    slice.count,
+                                                    plannedText
+                                                )
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = if (modeIndex == 1) plannedText else "${slice.count}",
+                                            style = TabularTimeTextStyle.copy(fontWeight = FontWeight.Bold),
+                                            color = readableAccent
+                                        )
+                                        Text(
+                                            text = String.format(Locale.getDefault(), "%.0f%%", percent),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = barColor,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.analytics_tap_category_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryTasksDrillDownSheet(
+    slice: CategoryTimeSlice,
+    tasks: List<Task>,
+    isRussian: Boolean,
+    onDismiss: () -> Unit,
+    onTaskClick: (String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val displayName = if (slice.categoryId == null) {
+        stringResource(R.string.analytics_uncategorized)
+    } else {
+        slice.name
+    }
+    val dateTimeFormatter = remember { DateTimeFormatter.ofPattern("dd.MM · HH:mm", Locale.getDefault()) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CategoryAvatar(
+                    colorHex = slice.color,
+                    iconKey = slice.icon,
+                    size = 40.dp,
+                    iconSize = 20.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.analytics_category_tasks_title, displayName, tasks.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.analytics_time_summary,
+                            CategoryBalanceAnalytics.formatDuration(slice.plannedMinutes, isRussian),
+                            CategoryBalanceAnalytics.formatDuration(slice.completedMinutes, isRussian)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(tasks, key = { it.id }) { task ->
+                    val isDone = task.status == TaskStatus.COMPLETED
+                    val timeLabel = task.startDateTime?.format(dateTimeFormatter).orEmpty()
+                    Surface(
+                        onClick = { onTaskClick(task.id) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isDone) CompletedColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = task.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (timeLabel.isNotEmpty()) {
+                                    Text(
+                                        text = timeLabel,
+                                        style = TabularTimeTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -442,14 +784,16 @@ private fun CategoryDistributionChart(items: List<CategoryDistribution>) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(parseCategoryColor(item.color, fallbackColor))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CategoryAvatar(
+                            colorHex = item.color,
+                            iconKey = item.icon,
+                            size = 24.dp,
+                            iconSize = 13.dp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (item.categoryId == null) stringResource(R.string.analytics_uncategorized) else item.name,
                             style = MaterialTheme.typography.bodyMedium
@@ -462,8 +806,11 @@ private fun CategoryDistributionChart(items: List<CategoryDistribution>) {
                     )
                 }
                 LinearProgressIndicator(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth(),
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp)),
                     color = parseCategoryColor(item.color, fallbackColor),
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )

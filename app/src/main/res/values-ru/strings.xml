@@ -530,4 +530,13 @@
     <string name="day_lens_cd">Фильтр дня по категории или тегу</string>
     <string name="day_lens_active_prefix">Линза:</string>
     <string name="day_lens_reset">Сбросить</string>
+
+    <!-- Category Time Balance Analytics (Stage K5) -->
+    <string name="analytics_mode_tasks">По задачам</string>
+    <string name="analytics_mode_time">По времени</string>
+    <string name="analytics_time_summary">План: %1$s · Выполнено: %2$s</string>
+    <string name="analytics_time_row_detail">Выполнено %1$s из %2$s (задач: %3$d/%4$d)</string>
+    <string name="analytics_tasks_row_detail">Выполнено %1$d из %2$d · %3$s</string>
+    <string name="analytics_tap_category_hint">Нажмите на категорию, чтобы открыть её задачи</string>
+    <string name="analytics_category_tasks_title">%1$s · задач: %2$d</string>
 </resources>

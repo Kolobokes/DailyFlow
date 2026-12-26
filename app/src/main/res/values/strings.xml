@@ -534,4 +534,13 @@
     <string name="day_lens_cd">Filter day by category or tag</string>
     <string name="day_lens_active_prefix">Filter:</string>
     <string name="day_lens_reset">Reset</string>
+
+    <!-- Category Time Balance Analytics (Stage K5) -->
+    <string name="analytics_mode_tasks">By tasks</string>
+    <string name="analytics_mode_time">By time</string>
+    <string name="analytics_time_summary">Planned: %1$s · Completed: %2$s</string>
+    <string name="analytics_time_row_detail">Completed %1$s of %2$s (%3$d/%4$d tasks)</string>
+    <string name="analytics_tasks_row_detail">%1$d of %2$d done · %3$s</string>
+    <string name="analytics_tap_category_hint">Tap any category to view its tasks</string>
+    <string name="analytics_category_tasks_title">%1$s · %2$d task(s)</string>
 </resources>

@@ -7,6 +7,9 @@ import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.CategoryBalanceAnalytics
+import com.dailyflow.app.util.CategoryBalanceSummary
+import com.dailyflow.app.util.CategoryTimeSlice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +41,7 @@ data class CategoryDistribution(
     val categoryId: String?,
     val name: String,
     val color: String?,
+    val icon: String? = null,
     val count: Int,
     val percent: Float
 )
@@ -69,6 +73,8 @@ data class AnalyticsUiState(
     val startDate: LocalDate = LocalDate.now(),
     val endDate: LocalDate = LocalDate.now(),
     val categoryDistribution: List<CategoryDistribution> = emptyList(),
+    val categoryBalance: CategoryBalanceSummary = CategoryBalanceSummary(0, 0, 0L, 0L, emptyList()),
+    val tasksInRange: List<Task> = emptyList(),
     val totalTasks: Int = 0,
     val overdueDistribution: List<CategoryDistribution> = emptyList(),
     val overdueTasks: List<OverdueTaskItem> = emptyList(),
@@ -100,7 +106,7 @@ class AnalyticsViewModel @Inject constructor(
     private val dateLabelFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.getDefault())
 
     private val tasksFlow = taskRepository.getAllTasksSortedByDate()
-    private val categoriesFlow = categoryRepository.getTaskCategories()
+    private val categoriesFlow = categoryRepository.getAllCategories()
 
     private val combinedState = combine(
         _selectedPreset,
@@ -126,6 +132,15 @@ class AnalyticsViewModel @Inject constructor(
             )
         } catch (e: Exception) {
             emptyList()
+        }
+        val categoryBalance = try {
+            CategoryBalanceAnalytics.compute(
+                tasks = tasksInRange,
+                categories = categoriesMap,
+                uncategorizedLabel = UNCATEGORIZED_NAME
+            )
+        } catch (e: Exception) {
+            CategoryBalanceSummary(0, 0, 0L, 0L, emptyList())
         }
 
         val now = LocalDateTime.now()
@@ -177,6 +192,8 @@ class AnalyticsViewModel @Inject constructor(
             startDate = normalizedRange.start,
             endDate = normalizedRange.end,
             categoryDistribution = distribution,
+            categoryBalance = categoryBalance,
+            tasksInRange = tasksInRange,
             totalTasks = totalTasks,
             overdueDistribution = overdueDistribution,
             overdueTasks = overdueItems,
@@ -256,6 +273,7 @@ class AnalyticsViewModel @Inject constructor(
                 categoryId = categoryId,
                 name = name,
                 color = color,
+                icon = category?.icon,
                 count = count,
                 percent = percent
             )
