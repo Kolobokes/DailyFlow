@@ -28,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dailyflow.app.R
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.screen.*
 import kotlinx.coroutines.delay
 
@@ -90,12 +91,19 @@ fun DailyFlowNavigation(
     val currentRoute = currentDestination?.route?.substringBefore("?")
     val showBottomBar = currentRoute in bottomNavItems.map { it.route }
 
+    val hasBg = LocalHasActiveBackground.current
+
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = if (hasBg) {
+                        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
                     tonalElevation = 0.dp
                 ) {
                     val showLabels = bottomNavItems.all { item ->

@@ -27,6 +27,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.viewmodel.NotesViewModel
 import java.time.format.DateTimeFormatter
@@ -48,10 +49,15 @@ fun NotesScreen(navController: NavController) {
     val previousEntry = navController.previousBackStackEntry
     val showBackButton = hasDateFilter || (previousEntry != null && previousEntry.destination.route == Screen.Home.route)
 
+    val hasBg = LocalHasActiveBackground.current
+    val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
+
     Scaffold(
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.nav_notes)) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = { navController.popBackStack() }) {

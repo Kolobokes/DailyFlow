@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.viewmodel.AnalyticsPeriodPreset
 import com.dailyflow.app.ui.viewmodel.AnalyticsUiState
@@ -81,8 +82,11 @@ fun AnalyticsScreen(
     val showStartPicker = remember { mutableStateOf(false) }
     val showEndPicker = remember { mutableStateOf(false) }
 
+    val hasBg = LocalHasActiveBackground.current
+    val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
                 title = {
@@ -93,7 +97,7 @@ fun AnalyticsScreen(
                     )
                 },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = scaffoldBg
                 )
             )
         }

@@ -22,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.RecurrenceScope
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.viewmodel.TasksViewModel
@@ -87,10 +88,15 @@ fun TasksScreen(
         }
     }
 
+    val hasBg = LocalHasActiveBackground.current
+    val scaffoldBg = if (hasBg) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background
+
     Scaffold(
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.all_tasks)) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 actions = {
                     IconButton(onClick = { showDatePicker = true }) {
                         Icon(Icons.Default.FilterList, contentDescription = stringResource(R.string.overdue_filter_tooltip))

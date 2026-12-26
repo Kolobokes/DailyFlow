@@ -447,4 +447,22 @@
     <string name="voice_cmd_nothing_to_shift">No active task to shift today</string>
     <string name="voice_cmd_undo">Undo</string>
     <string name="voice_cmd_choose_task_title">Which task did you mean?</string>
+
+    <!-- Custom Background / Wallpaper -->
+    <string name="settings_background_title">App background</string>
+    <string name="settings_background_subtitle">Choose a soft gradient or your own photo</string>
+    <string name="bg_preset_none">None</string>
+    <string name="bg_preset_aurora">Aurora</string>
+    <string name="bg_preset_sunset">Sunset</string>
+    <string name="bg_preset_forest">Forest</string>
+    <string name="bg_preset_ocean">Ocean</string>
+    <string name="bg_preset_custom">My photo</string>
+    <string name="bg_pick_photo">Choose photo</string>
+    <string name="bg_reset">Reset</string>
+    <string name="bg_scrim_label">Readability veil</string>
+    <string name="bg_blur_title">Blur background</string>
+    <string name="bg_blur_subtitle">Soft frosted effect for higher text clarity</string>
+    <string name="bg_preview_sample_title">09:30 · Deep work</string>
+    <string name="bg_preview_sample_subtitle">Live contrast preview</string>
+    <string name="bg_save_error">Could not load selected image</string>
 </resources>

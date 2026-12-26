@@ -1,5 +1,6 @@
 package com.dailyflow.app.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyflow.app.calendar.CalendarSyncSettings
@@ -7,8 +8,10 @@ import com.dailyflow.app.security.LanguageManager
 import com.dailyflow.app.security.PrivacyManager
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.theme.AppearanceSettings
+import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
+import com.dailyflow.app.util.BackgroundImageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +23,8 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val privacyManager: PrivacyManager,
     private val languageManager: LanguageManager,
-    private val settingsManager: SettingsManager
+    private val settingsManager: SettingsManager,
+    private val backgroundImageManager: BackgroundImageManager
 ) : ViewModel() {
 
     val privacyAccepted: StateFlow<Boolean> = privacyManager.privacyAccepted
@@ -72,6 +76,43 @@ class SettingsViewModel @Inject constructor(
     fun setUseAmoledDark(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.setUseAmoledDark(enabled)
+        }
+    }
+
+    fun setBackgroundPreset(preset: BackgroundPreset) {
+        viewModelScope.launch {
+            settingsManager.setBackgroundPreset(preset)
+        }
+    }
+
+    fun saveCustomBackground(uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val savedPath = backgroundImageManager.saveBackgroundFromUri(uri)
+            if (savedPath != null) {
+                settingsManager.setCustomBackgroundPath(savedPath)
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
+    fun clearBackground() {
+        viewModelScope.launch {
+            backgroundImageManager.clearCustomBackgrounds()
+            settingsManager.setCustomBackgroundPath(null)
+        }
+    }
+
+    fun setBackgroundScrimAlpha(alpha: Float) {
+        viewModelScope.launch {
+            settingsManager.setBackgroundScrimAlpha(alpha)
+        }
+    }
+
+    fun setBackgroundBlurEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsManager.setBackgroundBlurEnabled(enabled)
         }
     }
 

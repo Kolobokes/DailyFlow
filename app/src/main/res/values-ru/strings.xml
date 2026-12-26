@@ -443,4 +443,22 @@
     <string name="voice_cmd_nothing_to_shift">Нет активной задачи для сдвига</string>
     <string name="voice_cmd_undo">Отменить</string>
     <string name="voice_cmd_choose_task_title">Какую задачу вы имели в виду?</string>
+
+    <!-- Custom Background / Wallpaper -->
+    <string name="settings_background_title">Фон приложения</string>
+    <string name="settings_background_subtitle">Мягкий градиент или собственное фото</string>
+    <string name="bg_preset_none">Нет</string>
+    <string name="bg_preset_aurora">Аврора</string>
+    <string name="bg_preset_sunset">Закат</string>
+    <string name="bg_preset_forest">Лес</string>
+    <string name="bg_preset_ocean">Океан</string>
+    <string name="bg_preset_custom">Моё фото</string>
+    <string name="bg_pick_photo">Выбрать фото</string>
+    <string name="bg_reset">Сбросить</string>
+    <string name="bg_scrim_label">Затемнение / вуаль</string>
+    <string name="bg_blur_title">Размытие фона</string>
+    <string name="bg_blur_subtitle">Эффект матового стекла для лучшей читаемости</string>
+    <string name="bg_preview_sample_title">09:30 · Работа над проектом</string>
+    <string name="bg_preview_sample_subtitle">Предпросмотр читаемости текста</string>
+    <string name="bg_save_error">Не удалось загрузить выбранное фото</string>
 </resources>

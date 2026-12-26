@@ -58,6 +58,7 @@ import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.components.VoiceCommandSheet
@@ -364,8 +365,10 @@ fun HomeScreen(
         }
     }
 
+    val hasBg = LocalHasActiveBackground.current
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(

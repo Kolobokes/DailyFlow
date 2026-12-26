@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -12,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dailyflow.app.calendar.CalendarSyncSettings
 import com.dailyflow.app.ui.theme.AppearanceSettings
+import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +33,10 @@ class SettingsManager @Inject constructor(
     private val themePaletteKey = stringPreferencesKey("theme_palette")
     private val useDynamicColorKey = booleanPreferencesKey("use_dynamic_color")
     private val useAmoledDarkKey = booleanPreferencesKey("use_amoled_dark")
+    private val backgroundPresetKey = stringPreferencesKey("background_preset")
+    private val customBackgroundPathKey = stringPreferencesKey("custom_background_path")
+    private val backgroundScrimAlphaKey = floatPreferencesKey("background_scrim_alpha")
+    private val backgroundBlurEnabledKey = booleanPreferencesKey("background_blur_enabled")
     private val calendarSyncEnabledKey = booleanPreferencesKey("calendar_sync_enabled")
     private val calendarSelectedIdsKey = stringSetPreferencesKey("calendar_selected_ids")
     private val calendarDefaultExportIdKey = longPreferencesKey("calendar_default_export_id")
@@ -44,7 +50,11 @@ class SettingsManager @Inject constructor(
             themeMode = ThemeMode.fromKey(prefs[themeModeKey]),
             palette = ThemePalette.fromKey(prefs[themePaletteKey]),
             useDynamicColor = prefs[useDynamicColorKey] ?: false,
-            useAmoledDark = prefs[useAmoledDarkKey] ?: false
+            useAmoledDark = prefs[useAmoledDarkKey] ?: false,
+            backgroundPreset = BackgroundPreset.fromKey(prefs[backgroundPresetKey]),
+            customBackgroundPath = prefs[customBackgroundPathKey]?.takeIf { it.isNotBlank() },
+            backgroundScrimAlpha = (prefs[backgroundScrimAlphaKey] ?: 0.65f).coerceIn(0.30f, 0.90f),
+            backgroundBlurEnabled = prefs[backgroundBlurEnabledKey] ?: false
         )
     }
 
@@ -86,6 +96,36 @@ class SettingsManager @Inject constructor(
     suspend fun setUseAmoledDark(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[useAmoledDarkKey] = enabled
+        }
+    }
+
+    suspend fun setBackgroundPreset(preset: BackgroundPreset) {
+        context.settingsDataStore.edit {
+            it[backgroundPresetKey] = preset.key
+        }
+    }
+
+    suspend fun setCustomBackgroundPath(path: String?) {
+        context.settingsDataStore.edit {
+            if (path.isNullOrBlank()) {
+                it.remove(customBackgroundPathKey)
+                it[backgroundPresetKey] = BackgroundPreset.NONE.key
+            } else {
+                it[customBackgroundPathKey] = path
+                it[backgroundPresetKey] = BackgroundPreset.CUSTOM_IMAGE.key
+            }
+        }
+    }
+
+    suspend fun setBackgroundScrimAlpha(alpha: Float) {
+        context.settingsDataStore.edit {
+            it[backgroundScrimAlphaKey] = alpha.coerceIn(0.30f, 0.90f)
+        }
+    }
+
+    suspend fun setBackgroundBlurEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[backgroundBlurEnabledKey] = enabled
         }
     }
 

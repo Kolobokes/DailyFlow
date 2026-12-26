@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.dailyflow.app.focus.FocusTimerService
 import com.dailyflow.app.security.SettingsManager
+import com.dailyflow.app.ui.components.AppBackgroundSurface
 import com.dailyflow.app.ui.navigation.DailyFlowNavigation
 import com.dailyflow.app.ui.theme.AppearanceSettings
 import com.dailyflow.app.ui.theme.DailyFlowTheme
@@ -55,10 +56,7 @@ class MainActivity : AppCompatActivity() {
                 initial = AppearanceSettings()
             )
             DailyFlowTheme(appearance = appearance) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
+                AppBackgroundSurface(appearance = appearance) {
                     DailyFlowNavigation(
                         initialTaskId = pendingTaskId,
                         openFocusOnLaunch = pendingOpenFocus,

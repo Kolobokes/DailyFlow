@@ -40,6 +40,7 @@ import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.theme.CompletedColor
 import com.dailyflow.app.ui.viewmodel.FocusViewModel
 import kotlinx.coroutines.flow.collectLatest
@@ -107,12 +108,21 @@ fun FocusScreen(
         FocusStatus.COMPLETED -> stringResource(R.string.focus_status_completed)
     }
 
+    val hasBg = LocalHasActiveBackground.current
     val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            accentColor.copy(alpha = 0.14f),
-            MaterialTheme.colorScheme.background,
-            MaterialTheme.colorScheme.background
-        )
+        colors = if (hasBg) {
+            listOf(
+                accentColor.copy(alpha = 0.22f),
+                MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
+                MaterialTheme.colorScheme.background.copy(alpha = 0.55f)
+            )
+        } else {
+            listOf(
+                accentColor.copy(alpha = 0.14f),
+                MaterialTheme.colorScheme.background,
+                MaterialTheme.colorScheme.background
+            )
+        }
     )
 
     Scaffold(

@@ -3,11 +3,18 @@ package com.dailyflow.app.ui.screen
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,12 +38,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.BuildConfig
 import com.dailyflow.app.R
+import com.dailyflow.app.ui.components.AppBackgroundLayer
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.backgroundGradientColors
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.AppearanceSettings
+import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
 import com.dailyflow.app.ui.theme.previewSwatch
 import com.dailyflow.app.ui.viewmodel.SettingsViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +112,26 @@ fun SettingsScreen(
         )
     }
 
+    val hasBg = LocalHasActiveBackground.current
+    val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
+    val cardBg = if (hasBg) {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.saveCustomBackground(uri) { ok ->
+                if (!ok) {
+                    Toast.makeText(context, context.getString(R.string.bg_save_error), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -110,11 +143,11 @@ fun SettingsScreen(
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = scaffoldBg
                 )
             )
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = scaffoldBg
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
@@ -128,10 +161,28 @@ fun SettingsScreen(
             item {
                 AppearanceSectionCard(
                     appearance = appearance,
+                    containerColor = cardBg,
                     onThemeModeChange = viewModel::setThemeMode,
                     onPaletteChange = viewModel::setThemePalette,
                     onDynamicColorChange = viewModel::setUseDynamicColor,
                     onAmoledChange = viewModel::setUseAmoledDark
+                )
+            }
+
+            // Custom Background / Wallpaper section
+            item {
+                BackgroundSectionCard(
+                    appearance = appearance,
+                    containerColor = cardBg,
+                    onSelectPreset = viewModel::setBackgroundPreset,
+                    onPickPhoto = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onReset = viewModel::clearBackground,
+                    onScrimChange = viewModel::setBackgroundScrimAlpha,
+                    onBlurChange = viewModel::setBackgroundBlurEnabled
                 )
             }
 
@@ -141,7 +192,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        containerColor = cardBg
                     ),
                     elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
                 ) {
@@ -273,6 +324,7 @@ fun SettingsScreen(
 @Composable
 private fun AppearanceSectionCard(
     appearance: AppearanceSettings,
+    containerColor: Color,
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (ThemePalette) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
@@ -282,7 +334,7 @@ private fun AppearanceSectionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = containerColor
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
     ) {
@@ -473,6 +525,288 @@ private fun AppearanceSectionCard(
                     checked = appearance.useAmoledDark,
                     onCheckedChange = onAmoledChange
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundSectionCard(
+    appearance: AppearanceSettings,
+    containerColor: Color,
+    onSelectPreset: (BackgroundPreset) -> Unit,
+    onPickPhoto: () -> Unit,
+    onReset: () -> Unit,
+    onScrimChange: (Float) -> Unit,
+    onBlurChange: (Boolean) -> Unit
+) {
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (appearance.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = containerColor
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Wallpaper,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_background_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_background_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Live mini-preview card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(18.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (appearance.hasActiveBackground) {
+                    AppBackgroundLayer(
+                        appearance = appearance,
+                        isDarkTheme = isDark,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+                        alpha = if (appearance.hasActiveBackground) 0.88f else 1f
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.bg_preview_sample_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.bg_preview_sample_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Built-in gradient presets + None
+            val presets = buildList {
+                add(BackgroundPreset.NONE to R.string.bg_preset_none)
+                add(BackgroundPreset.AURORA_MIST to R.string.bg_preset_aurora)
+                add(BackgroundPreset.SUNSET_GLOW to R.string.bg_preset_sunset)
+                add(BackgroundPreset.FOREST_BREEZE to R.string.bg_preset_forest)
+                add(BackgroundPreset.OCEAN_DEPTH to R.string.bg_preset_ocean)
+                if (!appearance.customBackgroundPath.isNullOrBlank()) {
+                    add(BackgroundPreset.CUSTOM_IMAGE to R.string.bg_preset_custom)
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(presets) { (preset, labelRes) ->
+                    val selected = appearance.backgroundPreset == preset
+                    val gradColors = backgroundGradientColors(preset, isDark)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectPreset(preset) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (gradColors.size >= 2) {
+                                        Modifier.background(Brush.linearGradient(gradColors))
+                                    } else if (preset == BackgroundPreset.CUSTOM_IMAGE) {
+                                        Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                                    } else {
+                                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    }
+                                )
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else {
+                                        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                selected -> Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = if (preset == BackgroundPreset.NONE) MaterialTheme.colorScheme.onSurface else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                preset == BackgroundPreset.CUSTOM_IMAGE -> Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                preset == BackgroundPreset.NONE -> Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Pick custom photo & Reset buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onPickPhoto,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.bg_pick_photo))
+                }
+                if (appearance.hasActiveBackground) {
+                    OutlinedButton(
+                        onClick = onReset,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(stringResource(R.string.bg_reset))
+                    }
+                }
+            }
+
+            // Scrim & Blur controls when a background is active
+            if (appearance.hasActiveBackground) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.bg_scrim_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "${(appearance.backgroundScrimAlpha * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Slider(
+                        value = appearance.backgroundScrimAlpha,
+                        onValueChange = onScrimChange,
+                        valueRange = 0.30f..0.90f
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onBlurChange(!appearance.backgroundBlurEnabled) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.bg_blur_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.bg_blur_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = appearance.backgroundBlurEnabled,
+                        onCheckedChange = onBlurChange
+                    )
+                }
             }
         }
     }
