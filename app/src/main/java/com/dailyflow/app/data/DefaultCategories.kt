@@ -15,7 +15,8 @@ object DefaultCategories {
                 color = "#4F6AF5",
                 icon = "work",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 0
             ),
             Category(
                 id = "starter_personal",
@@ -23,7 +24,8 @@ object DefaultCategories {
                 color = "#8B5CF6",
                 icon = "home",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 1
             ),
             Category(
                 id = "starter_health",
@@ -31,7 +33,8 @@ object DefaultCategories {
                 color = "#10B981",
                 icon = "fitness_center",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 2
             ),
             Category(
                 id = "starter_shopping",
@@ -39,7 +42,8 @@ object DefaultCategories {
                 color = "#F59E0B",
                 icon = "shopping",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 3
             ),
             Category(
                 id = "starter_finance",
@@ -47,7 +51,8 @@ object DefaultCategories {
                 color = "#0EA5E9",
                 icon = "savings",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 4
             ),
             Category(
                 id = "starter_learning",
@@ -55,7 +60,8 @@ object DefaultCategories {
                 color = "#EC4899",
                 icon = "education",
                 forTasks = true,
-                forNotes = true
+                forNotes = true,
+                sortOrder = 5
             )
         )
     }

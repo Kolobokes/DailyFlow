@@ -739,6 +739,9 @@ fun HomeScreen(
             },
             onOpenFullNoteForm = { categoryId ->
                 navController.navigate(Screen.NoteDetail.createRoute(null, categoryId))
+            },
+            onCreateCategory = { name, color, icon, forTasks, forNotes, onCreated ->
+                viewModel.createQuickCategory(name, color, icon, forTasks, forNotes, onCreated)
             }
         )
     }

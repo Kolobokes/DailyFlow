@@ -28,4 +28,7 @@ interface NoteDao {
     
     @Query("UPDATE notes SET isCompleted = :isCompleted, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateNoteCompletion(id: String, isCompleted: Boolean, updatedAt: LocalDateTime)
+
+    @Query("UPDATE notes SET categoryId = :newCategoryId WHERE categoryId = :oldCategoryId")
+    suspend fun reassignCategory(oldCategoryId: String, newCategoryId: String?)
 }

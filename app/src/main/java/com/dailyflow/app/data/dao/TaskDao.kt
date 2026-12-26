@@ -53,4 +53,7 @@ interface TaskDao {
 
     @Query("SELECT COUNT(*) FROM tasks WHERE DATE(startDateTime) = DATE(:date)")
     suspend fun getTotalTasksCountForDate(date: LocalDateTime): Int
+
+    @Query("UPDATE tasks SET categoryId = :newCategoryId WHERE categoryId = :oldCategoryId")
+    suspend fun reassignCategory(oldCategoryId: String, newCategoryId: String?)
 }

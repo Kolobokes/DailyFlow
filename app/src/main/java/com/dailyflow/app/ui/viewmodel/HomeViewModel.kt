@@ -183,6 +183,26 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun createQuickCategory(
+        name: String,
+        color: String,
+        icon: String,
+        forTasks: Boolean,
+        forNotes: Boolean,
+        onCreated: (Category) -> Unit
+    ) {
+        viewModelScope.launch {
+            val created = categoryRepository.createQuickCategory(
+                name = name,
+                color = color,
+                icon = icon,
+                forTasks = forTasks,
+                forNotes = forNotes
+            )
+            onCreated(created)
+        }
+    }
+
     private val _selectedDate = MutableStateFlow(LocalDateTime.now())
     val selectedDate: StateFlow<LocalDateTime> = _selectedDate.asStateFlow()
 

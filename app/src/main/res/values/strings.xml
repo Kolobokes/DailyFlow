@@ -484,4 +484,34 @@
     <string name="category_icons_tab">Icons</string>
     <string name="category_emoji_tab">Emoji</string>
     <string name="category_emoji_custom_hint">Or type any Emoji…</string>
+
+    <!-- Modern Categories Management & Inline Creation (Stage K2) -->
+    <string name="category_preview_placeholder">New category</string>
+    <string name="category_preview_task_sample">09:30 · Plan for the day</string>
+    <string name="category_name_required">Enter a category name</string>
+    <string name="category_scope_label">Use for</string>
+    <string name="category_icon_search_hint">Search icons (e.g. sport, work, flight)…</string>
+    <string name="category_icon_no_results">No matching icons found</string>
+    <string name="category_icon_group_work">Work</string>
+    <string name="category_icon_group_life">Life</string>
+    <string name="category_icon_group_health">Health</string>
+    <string name="category_icon_group_finance">Finance</string>
+    <string name="category_icon_group_creative">Creative</string>
+    <string name="category_icon_group_travel">Travel</string>
+    <string name="category_icon_group_symbols">Symbols</string>
+    <string name="category_counts_format">%1$d tasks · %2$d notes</string>
+    <string name="category_counts_empty">No items yet</string>
+    <string name="category_archived_badge">Archived</string>
+    <string name="category_empty_title">No categories yet</string>
+    <string name="category_empty_subtitle">Add a starter pack or create your own life spheres</string>
+    <string name="category_move_up">Move up</string>
+    <string name="category_move_down">Move down</string>
+    <string name="category_delete_title">Delete “%s”?</string>
+    <string name="category_delete_empty_message">This category has no linked tasks or notes and will be permanently removed.</string>
+    <string name="category_delete_reassign_message">This category has %1$d task(s) and %2$d note(s). Choose what to do with them:</string>
+    <string name="category_delete_leave_uncategorized">Keep without category</string>
+    <string name="category_delete_move_to">Move to “%s”</string>
+    <string name="category_delete_confirm">Delete permanently</string>
+    <string name="category_quick_new_chip">+ New</string>
+    <string name="category_quick_new_item">+ New category</string>
 </resources>

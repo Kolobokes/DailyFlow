@@ -14,7 +14,7 @@ import net.sqlcipher.database.SupportFactory
 
 @Database(
     entities = [Task::class, Note::class, Category::class, RecurringTemplate::class],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -94,6 +94,28 @@ abstract class DailyFlowDatabase : RoomDatabase() {
                 }
             }
         }
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!hasColumn(database, "categories", "sortOrder")) {
+                    database.execSQL("ALTER TABLE categories ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!hasColumn(database, "categories", "defaultCalendarId")) {
+                    database.execSQL("ALTER TABLE categories ADD COLUMN defaultCalendarId INTEGER")
+                }
+                if (!hasColumn(database, "categories", "defaultDurationMinutes")) {
+                    database.execSQL("ALTER TABLE categories ADD COLUMN defaultDurationMinutes INTEGER")
+                }
+                if (!hasColumn(database, "categories", "keywords")) {
+                    database.execSQL("ALTER TABLE categories ADD COLUMN keywords TEXT")
+                }
+                if (!hasColumn(database, "tasks", "tags")) {
+                    database.execSQL("ALTER TABLE tasks ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasColumn(database, "notes", "tags")) {
+                    database.execSQL("ALTER TABLE notes ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
 
         fun getDatabase(context: Context, passphrase: String): DailyFlowDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -110,6 +132,7 @@ abstract class DailyFlowDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9)
                 .addMigrations(MIGRATION_9_10)
+                .addMigrations(MIGRATION_10_11)
                 .openHelperFactory(factory)
                 .fallbackToDestructiveMigration()
                 .build()

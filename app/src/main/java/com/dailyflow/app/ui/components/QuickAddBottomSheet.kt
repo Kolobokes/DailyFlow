@@ -84,7 +84,15 @@ fun QuickAddBottomSheet(
         isChecklist: Boolean
     ) -> Unit,
     onOpenFullTaskForm: (date: LocalDate, startTime: LocalTime, endTime: LocalTime) -> Unit,
-    onOpenFullNoteForm: (categoryId: String?) -> Unit
+    onOpenFullNoteForm: (categoryId: String?) -> Unit,
+    onCreateCategory: ((
+        name: String,
+        color: String,
+        icon: String,
+        forTasks: Boolean,
+        forNotes: Boolean,
+        onCreated: (Category) -> Unit
+    ) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = LocalHapticFeedback.current
@@ -118,6 +126,7 @@ fun QuickAddBottomSheet(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showCreateCategorySheet by remember { mutableStateOf(false) }
     var isVoiceListening by remember { mutableStateOf(false) }
     var voicePartialText by remember { mutableStateOf("") }
 
@@ -661,10 +670,13 @@ fun QuickAddBottomSheet(
                 }
             }
 
-            // Categories row
-            if (filteredCategories.isNotEmpty()) {
+            // Categories row (+ inline quick create)
+            if (filteredCategories.isNotEmpty() || onCreateCategory != null) {
                 val darkTheme = isAppInDarkTheme()
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     items(filteredCategories, key = { it.id }) { cat ->
                         val catContentColor = remember(cat.color, darkTheme) {
                             com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
@@ -692,6 +704,22 @@ fun QuickAddBottomSheet(
                             ),
                             label = { Text(cat.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
+                    }
+                    if (onCreateCategory != null) {
+                        item(key = "quick_new_category") {
+                            AssistChip(
+                                onClick = { showCreateCategorySheet = true },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.category_quick_new_chip)) }
+                            )
+                        }
                     }
                 }
             }
@@ -851,6 +879,21 @@ fun QuickAddBottomSheet(
             dismissButton = {
                 TextButton(onClick = { showTimePicker = false }) {
                     Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showCreateCategorySheet && onCreateCategory != null) {
+        CategoryEditorBottomSheet(
+            category = null,
+            defaultForTasks = mode == QuickAddMode.TASK,
+            defaultForNotes = mode == QuickAddMode.NOTE,
+            onDismiss = { showCreateCategorySheet = false },
+            onSave = { _, name, color, icon, forTasks, forNotes ->
+                showCreateCategorySheet = false
+                onCreateCategory(name, color, icon, forTasks, forNotes) { created ->
+                    selectedCategoryId = created.id
                 }
             }
         )

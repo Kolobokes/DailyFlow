@@ -17,6 +17,7 @@ data class Note(
     val isChecklist: Boolean = false,
     val checklistItems: List<ChecklistItem>? = null,
     val attachedFileUri: String? = null,
+    val tags: List<String> = emptyList(),
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )

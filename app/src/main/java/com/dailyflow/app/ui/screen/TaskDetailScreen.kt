@@ -492,6 +492,7 @@ fun TaskDetailScreen(
                         .height(150.dp)
                 )
 
+                var showCreateCategorySheet by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(expanded = categoryMenuExpanded, onExpandedChange = { categoryMenuExpanded = !categoryMenuExpanded }) {
                     OutlinedTextField(
                         value = selectedCategory?.name ?: stringResource(R.string.category_none),
@@ -540,7 +541,42 @@ fun TaskDetailScreen(
                                 }
                             )
                         }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.category_quick_new_item),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                categoryMenuExpanded = false
+                                showCreateCategorySheet = true
+                            }
+                        )
                     }
+                }
+                if (showCreateCategorySheet) {
+                    com.dailyflow.app.ui.components.CategoryEditorBottomSheet(
+                        category = null,
+                        defaultForTasks = true,
+                        defaultForNotes = true,
+                        onDismiss = { showCreateCategorySheet = false },
+                        onSave = { _, name, color, icon, forTasks, forNotes ->
+                            showCreateCategorySheet = false
+                            viewModel.createQuickCategory(name, color, icon, forTasks, forNotes) { created ->
+                                selectedCategory = created
+                            }
+                        }
+                    )
                 }
 
                 if (uiState.writableCalendars.isNotEmpty()) {

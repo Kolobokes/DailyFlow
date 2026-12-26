@@ -24,6 +24,7 @@ data class Task(
     val attachedFileUri: String? = null,
     val externalCalendarId: Long? = null,
     val externalCalendarEventId: Long? = null,
+    val tags: List<String> = emptyList(),
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )

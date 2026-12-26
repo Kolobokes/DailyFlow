@@ -12,5 +12,9 @@ data class Category(
     val icon: String,
     val forTasks: Boolean = true,
     val forNotes: Boolean = true,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val sortOrder: Int = 0,
+    val defaultCalendarId: Long? = null,
+    val defaultDurationMinutes: Int? = null,
+    val keywords: String? = null
 )

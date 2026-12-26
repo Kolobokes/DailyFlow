@@ -293,6 +293,28 @@ class TaskDetailViewModel @Inject constructor(
             )
         }
     }
+
+    fun createQuickCategory(
+        name: String,
+        color: String,
+        icon: String,
+        forTasks: Boolean,
+        forNotes: Boolean,
+        onCreated: (Category) -> Unit
+    ) {
+        viewModelScope.launch {
+            val created = categoryRepository.createQuickCategory(
+                name = name,
+                color = color,
+                icon = icon,
+                forTasks = forTasks,
+                forNotes = forNotes
+            )
+            val refreshed = categoryRepository.getTaskCategories().first()
+            _uiState.value = _uiState.value.copy(categories = refreshed)
+            onCreated(created)
+        }
+    }
 }
 
 data class RecurrenceScopeDialogState(

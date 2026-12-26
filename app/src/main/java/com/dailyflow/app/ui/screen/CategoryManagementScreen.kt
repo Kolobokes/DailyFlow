@@ -2,41 +2,39 @@ package com.dailyflow.app.ui.screen
 
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.ui.components.CategoryAvatar
+import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
+import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.theme.CategoryColorPalette
-import com.dailyflow.app.ui.theme.CategoryIconRegistry
-import com.dailyflow.app.ui.theme.CategoryVisualMath
+import com.dailyflow.app.ui.viewmodel.CategoryItemUi
 import com.dailyflow.app.ui.viewmodel.CategoryManagementViewModel
 import java.util.Locale
 
@@ -46,12 +44,19 @@ fun CategoryManagementScreen(
     navController: NavController,
     viewModel: CategoryManagementViewModel = hiltViewModel()
 ) {
-    val categories by viewModel.categories.collectAsState()
+    val categoryItems by viewModel.categoryItems.collectAsState()
+    val allCategories by viewModel.allCategories.collectAsState()
     val showArchived by viewModel.showArchived.collectAsState()
     val filterType by viewModel.filterType.collectAsState()
-    var showDialog by remember { mutableStateOf(false) }
+
+    var showEditorSheet by remember { mutableStateOf(false) }
     var categoryToEdit by remember { mutableStateOf<Category?>(null) }
+    var categoryPendingDelete by remember { mutableStateOf<CategoryItemUi?>(null) }
+
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val hasBg = LocalHasActiveBackground.current
+    val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
 
     val isRussian = remember(context) {
         val appLocales = AppCompatDelegate.getApplicationLocales()
@@ -59,28 +64,38 @@ fun CategoryManagementScreen(
         locale.language.equals("ru", ignoreCase = true)
     }
 
+    val triggerAddStarter: () -> Unit = {
+        viewModel.addStarterCategories(isRussian) { added ->
+            val msg = if (added > 0) {
+                context.getString(R.string.category_starter_added, added)
+            } else {
+                context.getString(R.string.category_starter_already_present)
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Scaffold(
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.category_management_title)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.category_management_title),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
                     }
                 },
                 actions = {
-                    TextButton(
-                        onClick = {
-                            viewModel.addStarterCategories(isRussian) { added ->
-                                val msg = if (added > 0) {
-                                    context.getString(R.string.category_starter_added, added)
-                                } else {
-                                    context.getString(R.string.category_starter_already_present)
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    ) {
+                    TextButton(onClick = triggerAddStarter) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
@@ -93,351 +108,413 @@ fun CategoryManagementScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
-                categoryToEdit = null
-                showDialog = true
-            }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_category))
-            }
+            ExtendedFloatingActionButton(
+                onClick = {
+                    categoryToEdit = null
+                    showEditorSheet = true
+                },
+                shape = RoundedCornerShape(18.dp),
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.add_category)) }
+            )
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
+                .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = showArchived, onCheckedChange = { viewModel.toggleShowArchived(it) })
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.show_archived_categories))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = filterType == CategoryFilterType.ALL,
-                    onClick = { viewModel.setFilterType(CategoryFilterType.ALL) },
-                    label = { Text(stringResource(R.string.filter_categories_all)) }
-                )
-                FilterChip(
-                    selected = filterType == CategoryFilterType.FOR_TASKS,
-                    onClick = { viewModel.setFilterType(CategoryFilterType.FOR_TASKS) },
-                    label = { Text(stringResource(R.string.filter_categories_tasks)) }
-                )
-                FilterChip(
-                    selected = filterType == CategoryFilterType.FOR_NOTES,
-                    onClick = { viewModel.setFilterType(CategoryFilterType.FOR_NOTES) },
-                    label = { Text(stringResource(R.string.filter_categories_notes)) }
-                )
-            }
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 84.dp)
+            // Expressive Filter Chips Row (Scope + Archive toggle)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(categories, key = { it.id }) { category ->
-                    CategoryItem(category = category, onClick = {
-                        categoryToEdit = category
-                        showDialog = true
-                    })
+                item {
+                    FilterChip(
+                        selected = filterType == CategoryFilterType.ALL,
+                        onClick = { viewModel.setFilterType(CategoryFilterType.ALL) },
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text(stringResource(R.string.filter_categories_all)) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filterType == CategoryFilterType.FOR_TASKS,
+                        onClick = { viewModel.setFilterType(CategoryFilterType.FOR_TASKS) },
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text(stringResource(R.string.filter_categories_tasks)) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = filterType == CategoryFilterType.FOR_NOTES,
+                        onClick = { viewModel.setFilterType(CategoryFilterType.FOR_NOTES) },
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text(stringResource(R.string.filter_categories_notes)) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = showArchived,
+                        onClick = { viewModel.toggleShowArchived(!showArchived) },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Archive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.category_archived_badge)) }
+                    )
+                }
+            }
+
+            if (categoryItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.category_empty_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.category_empty_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        FilledTonalButton(
+                            onClick = triggerAddStarter,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.category_add_starter_pack))
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
+                ) {
+                    itemsIndexed(categoryItems, key = { _, item -> item.category.id }) { index, item ->
+                        CategoryManagementCard(
+                            item = item,
+                            canMoveUp = index > 0 && !item.category.isArchived,
+                            canMoveDown = index < categoryItems.lastIndex && !item.category.isArchived,
+                            onClick = {
+                                categoryToEdit = item.category
+                                showEditorSheet = true
+                            },
+                            onMoveUp = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.moveCategory(item.category.id, moveUp = true)
+                            },
+                            onMoveDown = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.moveCategory(item.category.id, moveUp = false)
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (showDialog) {
-        CategoryEditDialog(
+    if (showEditorSheet) {
+        CategoryEditorBottomSheet(
             category = categoryToEdit,
-            onDismiss = { showDialog = false },
+            onDismiss = { showEditorSheet = false },
             onSave = { id, name, color, icon, forTasks, forNotes ->
-                viewModel.saveCategory(id, name.trim(), color, icon, forTasks, forNotes)
-                showDialog = false
+                viewModel.saveCategory(id, name, color, icon, forTasks, forNotes)
+                showEditorSheet = false
             },
-            onArchive = {
-                viewModel.archiveCategory(it)
-                showDialog = false
+            onArchive = { id ->
+                viewModel.archiveCategory(id)
+                showEditorSheet = false
             },
-            onUnarchive = {
-                viewModel.unarchiveCategory(it)
-                showDialog = false
+            onUnarchive = { id ->
+                viewModel.unarchiveCategory(id)
+                showEditorSheet = false
+            },
+            onRequestDelete = { cat ->
+                showEditorSheet = false
+                val uiItem = categoryItems.find { it.category.id == cat.id } ?: CategoryItemUi(cat)
+                categoryPendingDelete = uiItem
+            }
+        )
+    }
+
+    categoryPendingDelete?.let { pending ->
+        val replacementOptions = remember(allCategories, pending.category.id) {
+            allCategories.filter { !it.isArchived && it.id != pending.category.id }
+        }
+        DeleteCategoryReassignDialog(
+            item = pending,
+            replacementOptions = replacementOptions,
+            onDismiss = { categoryPendingDelete = null },
+            onConfirmDelete = { targetCategoryId ->
+                viewModel.deleteCategory(pending.category.id, targetCategoryId)
+                categoryPendingDelete = null
             }
         )
     }
 }
 
 @Composable
-fun CategoryItem(category: Category, onClick: () -> Unit) {
-    val alpha = if (category.isArchived) 0.5f else 1f
-    Card(
+private fun CategoryManagementCard(
+    item: CategoryItemUi,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onClick: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    val category = item.category
+    val alpha = if (category.isArchived) 0.58f else 1f
+    val accent = remember(category.color) { CategoryColorPalette.parseColor(category.color) }
+    val hasItems = item.taskCount > 0 || item.noteCount > 0
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(alpha)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
+        tonalElevation = 1.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CategoryAvatar(
                 colorHex = category.color,
                 iconKey = category.icon,
-                size = 40.dp,
-                iconSize = 20.dp
+                size = 44.dp,
+                iconSize = 22.dp,
+                circular = false
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = category.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
-            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = category.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (category.isArchived) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                        ) {
+                            Text(
+                                text = stringResource(R.string.category_archived_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = if (hasItems) {
+                        stringResource(R.string.category_counts_format, item.taskCount, item.noteCount)
+                    } else {
+                        stringResource(R.string.category_counts_empty)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (category.forTasks) {
+                        ScopeMiniPill(stringResource(R.string.filter_categories_tasks))
+                    }
+                    if (category.forNotes) {
+                        ScopeMiniPill(stringResource(R.string.filter_categories_notes))
+                    }
+                }
+            }
+
+            // Reorder controls
+            if (!category.isArchived) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = onMoveUp,
+                        enabled = canMoveUp,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.category_move_up),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onMoveDown,
+                        enabled = canMoveDown,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.category_move_down),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CategoryEditDialog(
-    category: Category?,
+private fun ScopeMiniPill(label: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun DeleteCategoryReassignDialog(
+    item: CategoryItemUi,
+    replacementOptions: List<Category>,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, String, Boolean, Boolean) -> Unit,
-    onArchive: (String) -> Unit,
-    onUnarchive: (String) -> Unit
+    onConfirmDelete: (targetCategoryId: String?) -> Unit
 ) {
-    var name by remember { mutableStateOf(category?.name ?: "") }
-    var selectedColor by remember { mutableStateOf(category?.color ?: CategoryColorPalette.colors.first()) }
-    var selectedIcon by remember { mutableStateOf(category?.icon ?: "work") }
-    var forTasks by remember { mutableStateOf(category?.forTasks ?: true) }
-    var forNotes by remember { mutableStateOf(category?.forNotes ?: true) }
-    var iconTabIndex by remember {
-        mutableStateOf(if (CategoryVisualMath.isEmojiKey(category?.icon)) 1 else 0)
-    }
-    var customEmojiText by remember {
-        mutableStateOf(CategoryVisualMath.extractEmoji(category?.icon) ?: "")
-    }
+    val hasLinkedItems = item.taskCount > 0 || item.noteCount > 0
+    var selectedTargetId by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                CategoryAvatar(
-                    colorHex = selectedColor,
-                    iconKey = selectedIcon,
-                    size = 36.dp,
-                    iconSize = 18.dp
-                )
-                Text(
-                    if (category == null) stringResource(R.string.new_category)
-                    else stringResource(R.string.edit_category)
-                )
-            }
+        icon = {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
         },
+        title = { Text(stringResource(R.string.category_delete_title, item.category.name)) },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.category_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = stringResource(R.string.category_color),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CategoryColorPalette.colors.forEach { colorString ->
-                        ColorCircle(colorString, selectedColor) { selectedColor = it }
-                    }
-                }
-
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = iconTabIndex == 0,
-                        onClick = { iconTabIndex = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text(stringResource(R.string.category_icons_tab)) }
-                    )
-                    SegmentedButton(
-                        selected = iconTabIndex == 1,
-                        onClick = { iconTabIndex = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        label = { Text(stringResource(R.string.category_emoji_tab)) }
-                    )
-                }
-
-                if (iconTabIndex == 0) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            CategoryIconRegistry.allIcons.forEach { item ->
-                                IconSelector(item.key, item.vector, selectedIcon) { selectedIcon = it }
-                            }
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = customEmojiText,
-                            onValueChange = { value ->
-                                val trimmed = value.trim()
-                                customEmojiText = trimmed.take(4)
-                                if (trimmed.isNotEmpty()) {
-                                    selectedIcon = CategoryVisualMath.encodeEmoji(customEmojiText)
-                                }
-                            },
-                            placeholder = { Text(stringResource(R.string.category_emoji_custom_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                    text = if (hasLinkedItems) {
+                        stringResource(
+                            R.string.category_delete_reassign_message,
+                            item.taskCount,
+                            item.noteCount
                         )
-                        Box(
+                    } else {
+                        stringResource(R.string.category_delete_empty_message)
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                if (hasLinkedItems) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(150.dp)
-                                .verticalScroll(rememberScrollState())
+                                .clickable { selectedTargetId = null }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            RadioButton(
+                                selected = selectedTargetId == null,
+                                onClick = { selectedTargetId = null }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.category_delete_leave_uncategorized))
+                        }
+
+                        replacementOptions.take(6).forEach { target ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedTargetId = target.id }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CategoryIconRegistry.curatedEmojis.forEach { emoji ->
-                                    val encoded = CategoryVisualMath.encodeEmoji(emoji)
-                                    val isSelected = selectedIcon == encoded
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                            )
-                                            .border(
-                                                width = if (isSelected) 2.dp else 0.dp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                selectedIcon = encoded
-                                                customEmojiText = emoji
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = emoji, fontSize = 19.sp)
-                                    }
-                                }
+                                RadioButton(
+                                    selected = selectedTargetId == target.id,
+                                    onClick = { selectedTargetId = target.id }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                CategoryAvatar(
+                                    colorHex = target.color,
+                                    iconKey = target.icon,
+                                    size = 24.dp,
+                                    iconSize = 14.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.category_delete_move_to, target.name),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = forTasks, onCheckedChange = { forTasks = it })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.category_for_tasks))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = forNotes, onCheckedChange = { forNotes = it })
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.category_for_notes))
                 }
             }
         },
         confirmButton = {
             Button(
-                enabled = name.isNotBlank(),
-                onClick = { onSave(category?.id, name, selectedColor, selectedIcon, forTasks, forNotes) }
+                onClick = { onConfirmDelete(selectedTargetId) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
             ) {
-                Text(stringResource(R.string.save))
+                Text(stringResource(R.string.category_delete_confirm))
             }
         },
         dismissButton = {
-            Row {
-                if (category?.isArchived == true) {
-                    TextButton(onClick = { onUnarchive(category.id) }) {
-                        Text(stringResource(R.string.unarchive_category))
-                    }
-                } else if (category != null) {
-                    TextButton(onClick = { onArchive(category.id) }) {
-                        Text(stringResource(R.string.archive_category))
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
-                }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
             }
         }
     )
-}
-
-@Composable
-fun ColorCircle(colorString: String, selectedColor: String, onColorSelected: (String) -> Unit) {
-    val isSelected = selectedColor.equals(colorString, ignoreCase = true)
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(CategoryColorPalette.parseColor(colorString))
-            .clickable { onColorSelected(colorString) }
-            .border(
-                width = if (isSelected) 2.5.dp else 0.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                shape = CircleShape
-            )
-    )
-}
-
-@Composable
-fun IconSelector(iconName: String, iconVector: ImageVector, selectedIcon: String, onIconSelected: (String) -> Unit) {
-    val isSelected = selectedIcon == iconName
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else Color.Transparent
-            )
-            .border(
-                width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = CircleShape
-            )
-            .clickable { onIconSelected(iconName) },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = iconVector,
-            contentDescription = iconName,
-            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
-        )
-    }
 }

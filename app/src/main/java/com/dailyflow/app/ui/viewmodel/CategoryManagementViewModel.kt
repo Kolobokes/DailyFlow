@@ -8,8 +8,34 @@ import com.dailyflow.app.ui.screen.CategoryFilterType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.UUID
 import javax.inject.Inject
+
+data class CategoryItemUi(
+    val category: Category,
+    val taskCount: Int = 0,
+    val noteCount: Int = 0
+)
+
+/**
+ * Pure helper for reordering categories (100% unit-testable).
+ */
+object CategoryOrderHelper {
+    fun moveCategory(
+        categories: List<Category>,
+        categoryId: String,
+        moveUp: Boolean
+    ): List<Category>? {
+        val currentIndex = categories.indexOfFirst { it.id == categoryId }
+        if (currentIndex == -1) return null
+        val targetIndex = if (moveUp) currentIndex - 1 else currentIndex + 1
+        if (targetIndex !in categories.indices) return null
+
+        val mutable = categories.toMutableList()
+        val moved = mutable.removeAt(currentIndex)
+        mutable.add(targetIndex, moved)
+        return mutable.mapIndexed { idx, cat -> cat.copy(sortOrder = idx) }
+    }
+}
 
 @HiltViewModel
 class CategoryManagementViewModel @Inject constructor(
@@ -22,24 +48,40 @@ class CategoryManagementViewModel @Inject constructor(
     private val _filterType = MutableStateFlow(CategoryFilterType.ALL)
     val filterType: StateFlow<CategoryFilterType> = _filterType.asStateFlow()
 
-    private val allCategories: StateFlow<List<Category>> = categoryRepository.getAllCategories()
+    val allCategories: StateFlow<List<Category>> = categoryRepository.getAllCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val categories: StateFlow<List<Category>> = combine(
-        allCategories, 
+    private val taskCounts: StateFlow<Map<String, Int>> = categoryRepository.observeActiveTaskCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val noteCounts: StateFlow<Map<String, Int>> = categoryRepository.observeNoteCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val categoryItems: StateFlow<List<CategoryItemUi>> = combine(
+        allCategories,
+        taskCounts,
+        noteCounts,
         _showArchived,
         _filterType
-    ) { categories, showArchived, filterType ->
+    ) { categories, tCounts, nCounts, showArchived, filterType ->
         val filteredByArchive = if (showArchived) {
             categories
         } else {
             categories.filter { !it.isArchived }
         }
 
-        when (filterType) {
+        val filteredByScope = when (filterType) {
             CategoryFilterType.ALL -> filteredByArchive
             CategoryFilterType.FOR_TASKS -> filteredByArchive.filter { it.forTasks }
             CategoryFilterType.FOR_NOTES -> filteredByArchive.filter { it.forNotes }
+        }
+
+        filteredByScope.map { cat ->
+            CategoryItemUi(
+                category = cat,
+                taskCount = tCounts[cat.id] ?: 0,
+                noteCount = nCounts[cat.id] ?: 0
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -51,21 +93,56 @@ class CategoryManagementViewModel @Inject constructor(
         _filterType.value = type
     }
 
-    fun saveCategory(id: String?, name: String, color: String, icon: String, forTasks: Boolean, forNotes: Boolean) {
+    fun saveCategory(
+        id: String?,
+        name: String,
+        color: String,
+        icon: String,
+        forTasks: Boolean,
+        forNotes: Boolean
+    ) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+
         viewModelScope.launch {
-            val category = Category(
-                id = id ?: UUID.randomUUID().toString(),
-                name = name,
-                color = color,
-                icon = icon,
-                forTasks = forTasks,
-                forNotes = forNotes
-            )
             if (id == null) {
-                categoryRepository.insertCategory(category)
+                categoryRepository.createQuickCategory(
+                    name = trimmed,
+                    color = color,
+                    icon = icon,
+                    forTasks = forTasks,
+                    forNotes = forNotes
+                )
             } else {
-                categoryRepository.updateCategory(category)
+                val existing = allCategories.value.find { it.id == id }
+                val updated = existing?.copy(
+                    name = trimmed,
+                    color = color,
+                    icon = icon,
+                    forTasks = forTasks,
+                    forNotes = forNotes
+                ) ?: Category(
+                    id = id,
+                    name = trimmed,
+                    color = color,
+                    icon = icon,
+                    forTasks = forTasks,
+                    forNotes = forNotes
+                )
+                categoryRepository.updateCategory(updated)
             }
+        }
+    }
+
+    fun moveCategory(categoryId: String, moveUp: Boolean) {
+        val visible = categoryItems.value.map { it.category }
+        val reorderedVisible = CategoryOrderHelper.moveCategory(visible, categoryId, moveUp) ?: return
+
+        viewModelScope.launch {
+            // Merge visible reordered items back into the full list preserving hidden items' relative order
+            val visibleIds = reorderedVisible.map { it.id }.toSet()
+            val remaining = allCategories.value.filter { it.id !in visibleIds }
+            categoryRepository.persistSortOrder(reorderedVisible + remaining)
         }
     }
 
@@ -78,6 +155,12 @@ class CategoryManagementViewModel @Inject constructor(
     fun unarchiveCategory(id: String) {
         viewModelScope.launch {
             categoryRepository.unarchiveCategory(id)
+        }
+    }
+
+    fun deleteCategory(categoryId: String, targetCategoryId: String?) {
+        viewModelScope.launch {
+            categoryRepository.deleteCategoryWithReassignment(categoryId, targetCategoryId)
         }
     }
 

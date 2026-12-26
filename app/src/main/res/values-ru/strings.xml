@@ -480,4 +480,34 @@
     <string name="category_icons_tab">Иконки</string>
     <string name="category_emoji_tab">Emoji</string>
     <string name="category_emoji_custom_hint">Или введите любой Emoji…</string>
+
+    <!-- Modern Categories Management & Inline Creation (Stage K2) -->
+    <string name="category_preview_placeholder">Новая категория</string>
+    <string name="category_preview_task_sample">09:30 · План на день</string>
+    <string name="category_name_required">Введите название категории</string>
+    <string name="category_scope_label">Использовать для</string>
+    <string name="category_icon_search_hint">Поиск иконок (напр. спорт, дом, работа)…</string>
+    <string name="category_icon_no_results">Подходящих иконок не найдено</string>
+    <string name="category_icon_group_work">Работа</string>
+    <string name="category_icon_group_life">Жизнь</string>
+    <string name="category_icon_group_health">Здоровье</string>
+    <string name="category_icon_group_finance">Финансы</string>
+    <string name="category_icon_group_creative">Творчество</string>
+    <string name="category_icon_group_travel">Поездки</string>
+    <string name="category_icon_group_symbols">Символы</string>
+    <string name="category_counts_format">Задач: %1$d · Заметок: %2$d</string>
+    <string name="category_counts_empty">Пока пусто</string>
+    <string name="category_archived_badge">Архив</string>
+    <string name="category_empty_title">Категорий пока нет</string>
+    <string name="category_empty_subtitle">Добавьте готовый базовый набор или создайте свои сферы жизни</string>
+    <string name="category_move_up">Поднять выше</string>
+    <string name="category_move_down">Опустить ниже</string>
+    <string name="category_delete_title">Удалить «%s»?</string>
+    <string name="category_delete_empty_message">У этой категории нет связанных задач и заметок — она будет удалена навсегда.</string>
+    <string name="category_delete_reassign_message">В этой категории задач: %1$d, заметок: %2$d. Выберите, куда их перенести:</string>
+    <string name="category_delete_leave_uncategorized">Оставить без категории</string>
+    <string name="category_delete_move_to">Перенести в «%s»</string>
+    <string name="category_delete_confirm">Удалить навсегда</string>
+    <string name="category_quick_new_chip">+ Новая</string>
+    <string name="category_quick_new_item">+ Новая категория</string>
 </resources>

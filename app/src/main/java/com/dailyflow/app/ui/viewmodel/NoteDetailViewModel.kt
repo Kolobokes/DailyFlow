@@ -150,4 +150,26 @@ class NoteDetailViewModel @Inject constructor(
         val id = noteId ?: return null
         return exportManager.exportNote(id)
     }
+
+    fun createQuickCategory(
+        name: String,
+        color: String,
+        icon: String,
+        forTasks: Boolean,
+        forNotes: Boolean,
+        onCreated: (Category) -> Unit
+    ) {
+        viewModelScope.launch {
+            val created = categoryRepository.createQuickCategory(
+                name = name,
+                color = color,
+                icon = icon,
+                forTasks = forTasks,
+                forNotes = forNotes
+            )
+            val refreshed = categoryRepository.getNoteCategories().first()
+            _uiState.value = _uiState.value.copy(categories = refreshed)
+            onCreated(created)
+        }
+    }
 }

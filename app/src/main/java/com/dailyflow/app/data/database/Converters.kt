@@ -123,4 +123,26 @@ class Converters {
         }
         return result
     }
+
+    @TypeConverter
+    fun fromTags(tags: List<String>): String {
+        val cleaned = tags
+            .map { it.trim().removePrefix("#").replace(",", "").replace("\n", "") }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        return cleaned.joinToString(",")
+    }
+
+    @TypeConverter
+    fun toTags(value: String?): List<String> {
+        if (value.isNullOrBlank()) return emptyList()
+        return value
+            .trim()
+            .removePrefix("[")
+            .removeSuffix("]")
+            .split(",", ";", "\n")
+            .map { it.trim().trim('"').removePrefix("#") }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+    }
 }
