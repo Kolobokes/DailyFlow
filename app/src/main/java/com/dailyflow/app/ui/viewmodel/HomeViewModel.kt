@@ -120,6 +120,7 @@ class HomeViewModel @Inject constructor(
 
     fun quickAddTask(
         title: String,
+        description: String? = null,
         startDateTime: LocalDateTime,
         endDateTime: LocalDateTime,
         categoryId: String?,
@@ -133,7 +134,7 @@ class HomeViewModel @Inject constructor(
             val newTask = Task(
                 id = UUID.randomUUID().toString(),
                 title = title,
-                description = null,
+                description = description?.takeIf { it.isNotBlank() },
                 categoryId = categoryId,
                 startDateTime = startDateTime,
                 endDateTime = endDateTime,

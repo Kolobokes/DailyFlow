@@ -346,6 +346,7 @@ fun HomeScreen(
                 }
                 viewModel.quickAddTask(
                     title = parsed.title,
+                    description = parsed.description,
                     startDateTime = startDt,
                     endDateTime = endDt,
                     categoryId = null,
@@ -695,9 +696,10 @@ fun HomeScreen(
             writableCalendars = writableCalendars,
             defaultCalendarId = calendarSyncSettings.defaultExportCalendarId,
             onDismiss = { showQuickAdd = false },
-            onCreateTask = { title, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId ->
+            onCreateTask = { title, description, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId ->
                 viewModel.quickAddTask(
                     title = title,
+                    description = description,
                     startDateTime = startDt,
                     endDateTime = endDt,
                     categoryId = categoryId,

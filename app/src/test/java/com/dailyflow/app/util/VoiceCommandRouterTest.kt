@@ -94,4 +94,33 @@ class VoiceCommandRouterTest {
 
         assertEquals(2, matches.size)
     }
+
+    @Test
+    fun parseTaskFromVoice_separatesSpokenTitleAndDescriptionInRussian() {
+        val parsed1 = VoiceParser.parseTaskFromVoice(
+            "Создай задачу в названии укажи Встреча с Анной а в описании отметь обсудить дизайн и сроки завтра в 15:00",
+            refNow
+        )
+        assertEquals("Встреча с Анной", parsed1.title)
+        assertEquals("обсудить дизайн и сроки", parsed1.description)
+        assertEquals(LocalDateTime.of(2026, 12, 27, 15, 0), parsed1.dateTime)
+
+        val parsed2 = VoiceParser.parseTaskFromVoice(
+            "Купить продукты описание молоко хлеб и сыр",
+            refNow
+        )
+        assertEquals("Купить продукты", parsed2.title)
+        assertEquals("молоко хлеб и сыр", parsed2.description)
+    }
+
+    @Test
+    fun parseTaskFromVoice_separatesSpokenTitleAndDescriptionInEnglish() {
+        val parsed = VoiceParser.parseTaskFromVoice(
+            "Add task title Team sync description prepare release slides tomorrow at 10 am",
+            refNow
+        )
+        assertEquals("Team sync", parsed.title)
+        assertEquals("prepare release slides", parsed.description)
+        assertEquals(LocalDateTime.of(2026, 12, 27, 10, 0), parsed.dateTime)
+    }
 }

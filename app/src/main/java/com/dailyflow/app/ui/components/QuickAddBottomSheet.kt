@@ -67,6 +67,7 @@ fun QuickAddBottomSheet(
     onDismiss: () -> Unit,
     onCreateTask: (
         title: String,
+        description: String?,
         startDateTime: LocalDateTime,
         endDateTime: LocalDateTime,
         categoryId: String?,
@@ -93,6 +94,7 @@ fun QuickAddBottomSheet(
 
     var mode by remember { mutableStateOf(QuickAddMode.TASK) }
     var rawTitle by remember { mutableStateOf("") }
+    var taskDescription by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var noteIsChecklist by remember { mutableStateOf(false) }
     var noteLinkToDay by remember { mutableStateOf(true) }
@@ -173,6 +175,7 @@ fun QuickAddBottomSheet(
                 val endDt = startDt.plusMinutes(effectiveDuration.toLong())
                 onCreateTask(
                     finalTitle,
+                    taskDescription.trim().takeIf { it.isNotEmpty() },
                     startDt,
                     endDt,
                     selectedCategoryId,
@@ -295,6 +298,9 @@ fun QuickAddBottomSheet(
                             } else if (mode == QuickAddMode.TASK) {
                                 val parsedVoice = VoiceParser.parseTaskFromVoice(spoken)
                                 rawTitle = parsedVoice.title
+                                parsedVoice.description?.let { desc ->
+                                    taskDescription = desc
+                                }
                                 ignoreParsing = true
                                 parsedVoice.dateTime?.let { dt ->
                                     selectedDate = dt.toLocalDate()
@@ -423,6 +429,28 @@ fun QuickAddBottomSheet(
             }
 
             if (mode == QuickAddMode.TASK) {
+                // Optional description field (appears automatically when dictated or non-empty)
+                AnimatedVisibility(visible = taskDescription.isNotBlank()) {
+                    OutlinedTextField(
+                        value = taskDescription,
+                        onValueChange = { taskDescription = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.task_detail_label_description)) },
+                        trailingIcon = {
+                            VoiceInputButton(
+                                prompt = stringResource(R.string.voice_input_prompt_note),
+                                onResult = { spoken ->
+                                    taskDescription = if (taskDescription.isBlank()) spoken else "$taskDescription $spoken"
+                                }
+                            )
+                        },
+                        minLines = 1,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    )
+                }
+
                 // Date chips row
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {

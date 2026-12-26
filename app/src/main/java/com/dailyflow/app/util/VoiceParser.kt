@@ -16,6 +16,17 @@ object VoiceParser {
         pattern = """(?iu)^\s*(?:задача|задачу|заметка|заметку|чек-?лист|task|note|checklist)\s*[:,-]?\s*"""
     )
 
+    // Optional spoken lead-in for title, e.g. "в названии укажи ...", "название задачи ..."
+    private val titleLeadInRegex = Regex(
+        pattern = """(?iu)^\s*(?:(?:в\s+)?названи[еия](?:\s+задачи)?|заголовок|title|name)(?:\s+(?:задачи|укажи|напиши|отметь|поставь|добавь|будет|сделай|is|set))*\s*[:,-]?\s*"""
+    )
+
+    // Natural spoken separator between title and description, e.g.
+    // "а в описании укажи ...", "в описании ...", "описание ...", "с описанием ...", "комментарий ...", "description ..."
+    private val descriptionSeparatorRegex = Regex(
+        pattern = """(?iu)(?:^|\s)(?:[,;—-]\s*)?(?:(?:а|и)\s+)?(?:(?:в\s+)?описани[еия](?:\s+задачи)?|с\s+описанием|комментари[йя]|подробност[иь]|детал[иь]|текст\s+задачи|in\s+(?:the\s+)?description|with\s+description|description|details|comment)(?:\s+(?:задачи|укажи|напиши|отметь|добавь|поставь|написать|указать|отметить|добавить|будет|сделай|is|add|put))*\s*[:,-]?\s+"""
+    )
+
     private val relativeTimeRegex = Regex(
         pattern = """(?iu)(?:^|\s)(?:через|in)\s+(\d{1,2})\s*(час(?:а|ов)?|минут(?:у|ы)?|мин|hours?|hrs?|h|minutes?|mins?|m)(?=\s|$|[,;.!?)])"""
     )
@@ -168,18 +179,16 @@ object VoiceParser {
             else -> null
         }
 
-        val sentences = working.split(".")
-        val cleanTitle = cleanSpacing(sentences.firstOrNull().orEmpty())
+        // 5. Split title and description via explicit spoken keywords or sentence period
+        val (rawTitlePart, rawDescriptionPart) = splitTitleAndDescription(working)
+
+        val cleanTitle = cleanSpacing(titleLeadInRegex.replaceFirst(rawTitlePart, ""))
             .ifBlank { cleanSpacing(stripCommandPrefixes(text)) }
-        val description = if (sentences.size > 1) {
-            cleanSpacing(sentences.drop(1).joinToString(". ")).takeIf { it.isNotEmpty() }
-        } else {
-            null
-        }
+        val cleanDescription = rawDescriptionPart?.let { cleanSpacing(it) }?.takeIf { it.isNotEmpty() }
 
         return ParsedTask(
             title = cleanTitle,
-            description = description,
+            description = cleanDescription,
             dateTime = resolvedDateTime,
             durationMinutes = durationMinutes,
             priority = priority,
@@ -187,15 +196,33 @@ object VoiceParser {
         )
     }
 
+    private fun splitTitleAndDescription(text: String): Pair<String, String?> {
+        val separatorMatch = descriptionSeparatorRegex.find(text)
+        if (separatorMatch != null) {
+            val before = text.substring(0, separatorMatch.range.first)
+            val after = text.substring(separatorMatch.range.last + 1)
+            if (before.isNotBlank() && after.isNotBlank()) {
+                return before to after
+            }
+        }
+
+        val sentences = text.split(".")
+        if (sentences.size > 1) {
+            val first = sentences.first()
+            val rest = sentences.drop(1).joinToString(". ")
+            if (first.isNotBlank() && rest.isNotBlank()) {
+                return first to rest
+            }
+        }
+
+        return text to null
+    }
+
     fun parseNoteFromVoice(text: String): ParsedNote {
         val stripped = cleanSpacing(stripCommandPrefixes(text))
-        val sentences = stripped.split(".")
-        val title = cleanSpacing(sentences.firstOrNull().orEmpty()).ifBlank { stripped }
-        val content = if (sentences.size > 1) {
-            cleanSpacing(sentences.drop(1).joinToString(". "))
-        } else {
-            stripped
-        }
+        val (titlePart, bodyPart) = splitTitleAndDescription(stripped)
+        val title = cleanSpacing(titleLeadInRegex.replaceFirst(titlePart, "")).ifBlank { stripped }
+        val content = bodyPart?.let { cleanSpacing(it) }?.takeIf { it.isNotEmpty() } ?: stripped
 
         return ParsedNote(
             title = title,

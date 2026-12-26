@@ -41,6 +41,7 @@ import com.dailyflow.app.ui.components.VoiceInputButton
 import com.dailyflow.app.ui.viewmodel.RecurrenceScopeDialogState
 import com.dailyflow.app.ui.viewmodel.TaskDetailViewModel
 import com.dailyflow.app.util.RecurrenceUtils
+import com.dailyflow.app.util.VoiceParser
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -444,7 +445,28 @@ fun TaskDetailScreen(
                         VoiceInputButton(
                             prompt = stringResource(R.string.voice_input_prompt_task),
                             onResult = { spoken ->
-                                title = if (title.isBlank()) spoken else "$title $spoken"
+                                val parsedVoice = VoiceParser.parseTaskFromVoice(spoken)
+                                if (parsedVoice.description != null) {
+                                    title = parsedVoice.title
+                                    val existingDesc = description.orEmpty()
+                                    description = if (existingDesc.isBlank()) {
+                                        parsedVoice.description
+                                    } else {
+                                        "$existingDesc\n${parsedVoice.description}"
+                                    }
+                                    parsedVoice.dateTime?.let { dt ->
+                                        if (uiState.isNewTask) {
+                                            startDateTime = dt
+                                            val durationMin = (parsedVoice.durationMinutes ?: 60).toLong()
+                                            endDateTime = dt.plusMinutes(durationMin)
+                                        }
+                                    }
+                                    if (parsedVoice.priority == Priority.HIGH) {
+                                        priority = Priority.HIGH
+                                    }
+                                } else {
+                                    title = if (title.isBlank()) parsedVoice.title else "$title $spoken"
+                                }
                             }
                         )
                     },
