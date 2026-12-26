@@ -6,9 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -111,6 +114,10 @@ private fun TodayWidgetContent(snapshot: WidgetTodaySnapshot) {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
     }
+    val voiceCommandIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(MainActivity.EXTRA_OPEN_VOICE_COMMAND, true)
+    }
 
     Column(
         modifier = GlanceModifier
@@ -153,6 +160,25 @@ private fun TodayWidgetContent(snapshot: WidgetTodaySnapshot) {
                     )
                 }
             }
+
+            // Voice Command Mic button
+            Box(
+                modifier = GlanceModifier
+                    .size(34.dp)
+                    .cornerRadius(12.dp)
+                    .background(GlanceTheme.colors.secondaryContainer)
+                    .clickable(actionStartActivity(voiceCommandIntent)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_mic),
+                    contentDescription = context.getString(R.string.voice_input_cd),
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+                    modifier = GlanceModifier.size(18.dp)
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.width(8.dp))
 
             // Quick Add "+" pill button
             Box(
