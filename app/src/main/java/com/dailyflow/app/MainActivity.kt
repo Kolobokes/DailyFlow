@@ -67,6 +67,12 @@ class MainActivity : AppCompatActivity() {
                             pendingOpenFocus = false
                             pendingOpenQuickAdd = false
                             pendingOpenVoice = false
+                            intent?.action = null
+                            intent?.data = null
+                            intent?.removeExtra(EXTRA_OPEN_VOICE_COMMAND)
+                            intent?.removeExtra(EXTRA_OPEN_QUICK_ADD)
+                            intent?.removeExtra(FocusTimerService.EXTRA_OPEN_FOCUS)
+                            intent?.removeExtra(FocusTimerService.EXTRA_TASK_ID)
                         }
                     )
                 }
@@ -82,27 +88,40 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        val openFocus = intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)
-        val openQuickAdd = intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)
-        val openVoice = intent.getBooleanExtra(EXTRA_OPEN_VOICE_COMMAND, false)
+        val action = intent.action
+        val openFocus = action == ACTION_WIDGET_OPEN_FOCUS ||
+            intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)
+        val openQuickAdd = action == ACTION_WIDGET_QUICK_ADD ||
+            intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)
+        val openVoice = action == ACTION_WIDGET_VOICE ||
+            intent.getBooleanExtra(EXTRA_OPEN_VOICE_COMMAND, false)
         val taskId = intent.getStringExtra(FocusTimerService.EXTRA_TASK_ID)
+            ?: intent.data?.takeIf { it.scheme == "dailyflow" && (it.host == "task" || it.host == "focus") }
+                ?.lastPathSegment
+
         when {
-            openFocus -> {
-                pendingTaskId = taskId
-                pendingOpenFocus = true
-                pendingOpenQuickAdd = false
-                pendingOpenVoice = false
-            }
             openVoice -> {
                 pendingTaskId = null
                 pendingOpenFocus = false
                 pendingOpenQuickAdd = false
                 pendingOpenVoice = true
             }
+            openFocus -> {
+                pendingTaskId = taskId
+                pendingOpenFocus = true
+                pendingOpenQuickAdd = false
+                pendingOpenVoice = false
+            }
             openQuickAdd -> {
                 pendingTaskId = null
                 pendingOpenFocus = false
                 pendingOpenQuickAdd = true
+                pendingOpenVoice = false
+            }
+            action == ACTION_WIDGET_OPEN_APP -> {
+                pendingTaskId = null
+                pendingOpenFocus = false
+                pendingOpenQuickAdd = false
                 pendingOpenVoice = false
             }
             !taskId.isNullOrBlank() -> {
@@ -117,6 +136,12 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_QUICK_ADD = "openQuickAdd"
         const val EXTRA_OPEN_VOICE_COMMAND = "openVoiceCommand"
+
+        const val ACTION_WIDGET_OPEN_APP = "com.dailyflow.app.ACTION_WIDGET_OPEN_APP"
+        const val ACTION_WIDGET_QUICK_ADD = "com.dailyflow.app.ACTION_WIDGET_QUICK_ADD"
+        const val ACTION_WIDGET_VOICE = "com.dailyflow.app.ACTION_WIDGET_VOICE"
+        const val ACTION_WIDGET_OPEN_TASK = "com.dailyflow.app.ACTION_WIDGET_OPEN_TASK"
+        const val ACTION_WIDGET_OPEN_FOCUS = "com.dailyflow.app.ACTION_WIDGET_OPEN_FOCUS"
     }
 
     private fun askNotificationPermission() {

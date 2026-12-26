@@ -2,6 +2,7 @@ package com.dailyflow.app.widget
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -108,14 +109,20 @@ private fun TodayWidgetContent(snapshot: WidgetTodaySnapshot) {
     val dateLabel = snapshot.date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
 
     val openAppIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        action = MainActivity.ACTION_WIDGET_OPEN_APP
+        data = Uri.parse("dailyflow://home")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
     val quickAddIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        action = MainActivity.ACTION_WIDGET_QUICK_ADD
+        data = Uri.parse("dailyflow://quick_add")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, true)
     }
     val voiceCommandIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        action = MainActivity.ACTION_WIDGET_VOICE
+        data = Uri.parse("dailyflow://voice_command")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putExtra(MainActivity.EXTRA_OPEN_VOICE_COMMAND, true)
     }
 
@@ -205,11 +212,15 @@ private fun TodayWidgetContent(snapshot: WidgetTodaySnapshot) {
         // Hero "Now / Up Next" Card
         snapshot.hero?.let { hero ->
             val openTaskIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = MainActivity.ACTION_WIDGET_OPEN_TASK
+                data = Uri.parse("dailyflow://task/${hero.id}")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("taskId", hero.id)
             }
             val openFocusIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = MainActivity.ACTION_WIDGET_OPEN_FOCUS
+                data = Uri.parse("dailyflow://focus/${hero.id}")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(FocusTimerService.EXTRA_OPEN_FOCUS, true)
                 putExtra(FocusTimerService.EXTRA_TASK_ID, hero.id)
             }
@@ -316,7 +327,9 @@ private fun TodayWidgetContent(snapshot: WidgetTodaySnapshot) {
 private fun WidgetTaskRow(item: WidgetTaskItem) {
     val context = LocalContext.current
     val openTaskIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        action = MainActivity.ACTION_WIDGET_OPEN_TASK
+        data = Uri.parse("dailyflow://task/${item.id}")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putExtra("taskId", item.id)
     }
     val accentColor = item.categoryColorHex?.let { hex ->

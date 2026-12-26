@@ -113,14 +113,21 @@ fun VoiceCommandSheet(
         }
     }
 
-    // Auto-start listening when the sheet opens if mic permission is already granted
+    // Auto-start listening immediately on open (1-tap universal voice command!)
     LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
         val hasMicPermission = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        if (hasMicPermission && voiceService.isInlineRecognitionAvailable()) {
-            voiceService.startListening()
+        if (hasMicPermission) {
+            if (voiceService.isInlineRecognitionAvailable()) {
+                voiceService.startListening()
+            } else {
+                launchSystemFallback()
+            }
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
