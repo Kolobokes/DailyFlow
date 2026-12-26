@@ -29,11 +29,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyflow.app.R
+import com.dailyflow.app.calendar.DeviceCalendar
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.theme.CategoryIconGroup
 import com.dailyflow.app.ui.theme.CategoryIconRegistry
 import com.dailyflow.app.ui.theme.CategoryVisualMath
+
+data class CategoryDraft(
+    val id: String? = null,
+    val name: String,
+    val color: String,
+    val icon: String,
+    val forTasks: Boolean = true,
+    val forNotes: Boolean = true,
+    val defaultCalendarId: Long? = null,
+    val defaultDurationMinutes: Int? = null,
+    val keywords: String? = null
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -41,15 +54,10 @@ fun CategoryEditorBottomSheet(
     category: Category? = null,
     defaultForTasks: Boolean = true,
     defaultForNotes: Boolean = true,
+    writableCalendars: List<DeviceCalendar> = emptyList(),
+    showSmartDefaults: Boolean = true,
     onDismiss: () -> Unit,
-    onSave: (
-        id: String?,
-        name: String,
-        color: String,
-        icon: String,
-        forTasks: Boolean,
-        forNotes: Boolean
-    ) -> Unit,
+    onSave: (CategoryDraft) -> Unit,
     onArchive: ((String) -> Unit)? = null,
     onUnarchive: ((String) -> Unit)? = null,
     onRequestDelete: ((Category) -> Unit)? = null
@@ -65,6 +73,9 @@ fun CategoryEditorBottomSheet(
     var selectedIcon by remember(category) { mutableStateOf(category?.icon ?: "work") }
     var forTasks by remember(category) { mutableStateOf(category?.forTasks ?: defaultForTasks) }
     var forNotes by remember(category) { mutableStateOf(category?.forNotes ?: defaultForNotes) }
+    var defaultDurationMinutes by remember(category) { mutableStateOf(category?.defaultDurationMinutes) }
+    var defaultCalendarId by remember(category) { mutableStateOf(category?.defaultCalendarId) }
+    var keywordsText by remember(category) { mutableStateOf(category?.keywords ?: "") }
     var iconTabIndex by remember(category) {
         mutableStateOf(if (CategoryVisualMath.isEmojiKey(category?.icon)) 1 else 0)
     }
@@ -462,6 +473,125 @@ fun CategoryEditorBottomSheet(
                         }
                     }
                 }
+
+                // Smart Context Defaults (Duration, Google Calendar, Auto-match Keywords)
+                if (showSmartDefaults) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.category_smart_defaults_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            if (forTasks) {
+                                // Default Duration chips
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.category_default_duration_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    val durationOptions = listOf(
+                                        null to R.string.category_default_none,
+                                        15 to R.string.category_duration_15m,
+                                        30 to R.string.quick_add_duration_30m,
+                                        45 to R.string.category_duration_45m,
+                                        60 to R.string.quick_add_duration_1h,
+                                        90 to R.string.quick_add_duration_90m,
+                                        120 to R.string.quick_add_duration_2h
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(durationOptions) { (mins, labelRes) ->
+                                            FilterChip(
+                                                selected = defaultDurationMinutes == mins,
+                                                onClick = { defaultDurationMinutes = mins },
+                                                shape = RoundedCornerShape(10.dp),
+                                                label = { Text(stringResource(labelRes)) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Default Google Calendar chips (when calendars are available)
+                                if (writableCalendars.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.category_default_calendar_label),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            item {
+                                                FilterChip(
+                                                    selected = defaultCalendarId == null,
+                                                    onClick = { defaultCalendarId = null },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    label = { Text(stringResource(R.string.category_default_calendar_inherit)) }
+                                                )
+                                            }
+                                            items(writableCalendars, key = { it.id }) { cal ->
+                                                FilterChip(
+                                                    selected = defaultCalendarId == cal.id,
+                                                    onClick = {
+                                                        defaultCalendarId = if (defaultCalendarId == cal.id) null else cal.id
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    leadingIcon = {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(9.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color(cal.color))
+                                                        )
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = cal.displayName,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Auto-match keywords
+                            OutlinedTextField(
+                                value = keywordsText,
+                                onValueChange = { keywordsText = it },
+                                label = { Text(stringResource(R.string.category_keywords_label)) },
+                                placeholder = { Text(stringResource(R.string.category_keywords_hint)) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
             }
 
             // Sticky bottom action bar
@@ -487,7 +617,19 @@ fun CategoryEditorBottomSheet(
                             return@Button
                         }
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onSave(category?.id, trimmed, selectedColor, selectedIcon, forTasks, forNotes)
+                        onSave(
+                            CategoryDraft(
+                                id = category?.id,
+                                name = trimmed,
+                                color = selectedColor,
+                                icon = selectedIcon,
+                                forTasks = forTasks,
+                                forNotes = forNotes,
+                                defaultCalendarId = if (forTasks) defaultCalendarId else null,
+                                defaultDurationMinutes = if (forTasks) defaultDurationMinutes else null,
+                                keywords = keywordsText.trim().takeIf { it.isNotEmpty() }
+                            )
+                        )
                     },
                     modifier = Modifier
                         .weight(1.4f)

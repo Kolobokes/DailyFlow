@@ -53,7 +53,7 @@ class FocusTimerManager internal constructor(
             controller.stopService()
         }
 
-        val minutes = FocusSessionState.defaultDurationMinutesForTask(task)
+        val minutes = FocusSessionState.defaultDurationMinutesForTask(task, category)
         val totalSec = minutes * 60
         _state.value = FocusSessionState(
             taskId = task.id,

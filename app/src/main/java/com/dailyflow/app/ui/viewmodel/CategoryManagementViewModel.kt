@@ -2,8 +2,12 @@ package com.dailyflow.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailyflow.app.calendar.DeviceCalendar
+import com.dailyflow.app.calendar.DeviceCalendarRepository
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.repository.CategoryRepository
+import com.dailyflow.app.security.SettingsManager
+import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.ui.screen.CategoryFilterType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -39,8 +43,20 @@ object CategoryOrderHelper {
 
 @HiltViewModel
 class CategoryManagementViewModel @Inject constructor(
-    private val categoryRepository: CategoryRepository
+    private val categoryRepository: CategoryRepository,
+    private val deviceCalendarRepository: DeviceCalendarRepository,
+    private val settingsManager: SettingsManager
 ) : ViewModel() {
+
+    val writableCalendars: StateFlow<List<DeviceCalendar>> = settingsManager.calendarSyncSettings
+        .map { settings ->
+            if (settings.isEnabled && deviceCalendarRepository.hasWritePermission()) {
+                deviceCalendarRepository.getDeviceCalendars().filter { it.isWritable }
+            } else {
+                emptyList()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _showArchived = MutableStateFlow(false)
     val showArchived: StateFlow<Boolean> = _showArchived.asStateFlow()
@@ -93,41 +109,43 @@ class CategoryManagementViewModel @Inject constructor(
         _filterType.value = type
     }
 
-    fun saveCategory(
-        id: String?,
-        name: String,
-        color: String,
-        icon: String,
-        forTasks: Boolean,
-        forNotes: Boolean
-    ) {
-        val trimmed = name.trim()
+    fun saveCategory(draft: CategoryDraft) {
+        val trimmed = draft.name.trim()
         if (trimmed.isEmpty()) return
 
         viewModelScope.launch {
-            if (id == null) {
+            if (draft.id == null) {
                 categoryRepository.createQuickCategory(
                     name = trimmed,
-                    color = color,
-                    icon = icon,
-                    forTasks = forTasks,
-                    forNotes = forNotes
+                    color = draft.color,
+                    icon = draft.icon,
+                    forTasks = draft.forTasks,
+                    forNotes = draft.forNotes,
+                    defaultCalendarId = draft.defaultCalendarId,
+                    defaultDurationMinutes = draft.defaultDurationMinutes,
+                    keywords = draft.keywords
                 )
             } else {
-                val existing = allCategories.value.find { it.id == id }
+                val existing = allCategories.value.find { it.id == draft.id }
                 val updated = existing?.copy(
                     name = trimmed,
-                    color = color,
-                    icon = icon,
-                    forTasks = forTasks,
-                    forNotes = forNotes
+                    color = draft.color,
+                    icon = draft.icon,
+                    forTasks = draft.forTasks,
+                    forNotes = draft.forNotes,
+                    defaultCalendarId = draft.defaultCalendarId,
+                    defaultDurationMinutes = draft.defaultDurationMinutes,
+                    keywords = draft.keywords
                 ) ?: Category(
-                    id = id,
+                    id = draft.id,
                     name = trimmed,
-                    color = color,
-                    icon = icon,
-                    forTasks = forTasks,
-                    forNotes = forNotes
+                    color = draft.color,
+                    icon = draft.icon,
+                    forTasks = draft.forTasks,
+                    forNotes = draft.forNotes,
+                    defaultCalendarId = draft.defaultCalendarId,
+                    defaultDurationMinutes = draft.defaultDurationMinutes,
+                    keywords = draft.keywords
                 )
                 categoryRepository.updateCategory(updated)
             }

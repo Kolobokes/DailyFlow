@@ -514,4 +514,15 @@
     <string name="category_delete_confirm">Delete permanently</string>
     <string name="category_quick_new_chip">+ New</string>
     <string name="category_quick_new_item">+ New category</string>
+
+    <!-- Smart Category Contexts (Stage K3) -->
+    <string name="category_smart_defaults_title">Smart defaults</string>
+    <string name="category_default_duration_label">Typical task duration</string>
+    <string name="category_default_none">None</string>
+    <string name="category_duration_15m">15m</string>
+    <string name="category_duration_45m">45m</string>
+    <string name="category_default_calendar_label">Default Google Calendar</string>
+    <string name="category_default_calendar_inherit">App default</string>
+    <string name="category_keywords_label">Auto-match keywords</string>
+    <string name="category_keywords_hint">e.g. sync, client, release</string>
 </resources>

@@ -510,4 +510,15 @@
     <string name="category_delete_confirm">Удалить навсегда</string>
     <string name="category_quick_new_chip">+ Новая</string>
     <string name="category_quick_new_item">+ Новая категория</string>
+
+    <!-- Smart Category Contexts (Stage K3) -->
+    <string name="category_smart_defaults_title">Умный контекст</string>
+    <string name="category_default_duration_label">Типовая длительность задачи</string>
+    <string name="category_default_none">Нет</string>
+    <string name="category_duration_15m">15м</string>
+    <string name="category_duration_45m">45м</string>
+    <string name="category_default_calendar_label">Google Календарь по умолчанию</string>
+    <string name="category_default_calendar_inherit">Как обычно</string>
+    <string name="category_keywords_label">Ключевые слова для автоподбора</string>
+    <string name="category_keywords_hint">напр. созвон, клиент, релиз</string>
 </resources>

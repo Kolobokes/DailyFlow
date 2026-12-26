@@ -537,6 +537,18 @@ fun TaskDetailScreen(
                                 },
                                 onClick = {
                                     selectedCategory = category
+                                    if (uiState.isNewTask) {
+                                        category.defaultDurationMinutes?.let { mins ->
+                                            startDateTime?.let { start ->
+                                                endDateTime = start.plusMinutes(mins.toLong())
+                                            }
+                                        }
+                                        category.defaultCalendarId?.takeIf { calId ->
+                                            uiState.writableCalendars.any { it.id == calId }
+                                        }?.let { calId ->
+                                            selectedCalendarId = calId
+                                        }
+                                    }
                                     categoryMenuExpanded = false
                                 }
                             )
@@ -569,11 +581,25 @@ fun TaskDetailScreen(
                         category = null,
                         defaultForTasks = true,
                         defaultForNotes = true,
+                        writableCalendars = uiState.writableCalendars,
+                        showSmartDefaults = true,
                         onDismiss = { showCreateCategorySheet = false },
-                        onSave = { _, name, color, icon, forTasks, forNotes ->
+                        onSave = { draft ->
                             showCreateCategorySheet = false
-                            viewModel.createQuickCategory(name, color, icon, forTasks, forNotes) { created ->
+                            viewModel.createQuickCategory(draft) { created ->
                                 selectedCategory = created
+                                if (uiState.isNewTask) {
+                                    created.defaultDurationMinutes?.let { mins ->
+                                        startDateTime?.let { start ->
+                                            endDateTime = start.plusMinutes(mins.toLong())
+                                        }
+                                    }
+                                    created.defaultCalendarId?.takeIf { calId ->
+                                        uiState.writableCalendars.any { it.id == calId }
+                                    }?.let { calId ->
+                                        selectedCalendarId = calId
+                                    }
+                                }
                             }
                         }
                     )

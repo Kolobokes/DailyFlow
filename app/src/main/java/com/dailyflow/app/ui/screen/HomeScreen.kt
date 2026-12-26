@@ -68,6 +68,7 @@ import com.dailyflow.app.ui.viewmodel.HomeViewModel
 import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
 import com.dailyflow.app.ui.viewmodel.RecurringActionType
 import com.dailyflow.app.util.HeroTaskInfo
+import com.dailyflow.app.util.CategoryMatcher
 import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
@@ -324,41 +325,64 @@ fun HomeScreen(
                 }
             }
             is VoiceCommand.CreateNote -> {
+                val catMatch = CategoryMatcher.match(
+                    text = command.parsedNote.title,
+                    categories = categories,
+                    forTasks = false,
+                    forNotes = true
+                )
+                val finalNoteTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else command.parsedNote.title
                 viewModel.quickAddNote(
-                    title = command.parsedNote.title,
+                    title = finalNoteTitle,
                     content = if (command.parsedNote.content != command.parsedNote.title) command.parsedNote.content else "",
-                    categoryId = null,
+                    categoryId = catMatch.category?.id,
                     dateTime = (command.parsedNote.date ?: selectedLocalDate).atStartOfDay(),
                     isChecklist = command.isChecklist
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(
-                        context.getString(R.string.voice_cmd_note_created, command.parsedNote.title)
+                        context.getString(R.string.voice_cmd_note_created, finalNoteTitle)
                     )
                 }
             }
             is VoiceCommand.CreateTask -> {
                 val parsed = command.parsedTask
+                val titleCatMatch = CategoryMatcher.match(
+                    text = parsed.title,
+                    categories = categories,
+                    forTasks = true,
+                    forNotes = false
+                )
+                val resolvedCategory = titleCatMatch.category ?: CategoryMatcher.match(
+                    text = command.rawText,
+                    categories = categories,
+                    forTasks = true,
+                    forNotes = false
+                ).category
+                val finalTaskTitle = if (titleCatMatch.matchedExplicitly) titleCatMatch.cleanedText else parsed.title
                 val startDt = parsed.dateTime ?: LocalDateTime.of(selectedLocalDate, nextSuggestedStartTime())
-                val duration = (parsed.durationMinutes ?: 60).toLong()
+                val duration = (parsed.durationMinutes ?: resolvedCategory?.defaultDurationMinutes ?: 60).toLong()
                 val endDt = startDt.plusMinutes(duration)
                 val defaultCalId = calendarSyncSettings.defaultExportCalendarId?.takeIf { id ->
                     writableCalendars.any { it.id == id }
                 }
+                val resolvedCalId = resolvedCategory?.defaultCalendarId?.takeIf { id ->
+                    writableCalendars.any { it.id == id }
+                } ?: defaultCalId
                 viewModel.quickAddTask(
-                    title = parsed.title,
+                    title = finalTaskTitle,
                     description = parsed.description,
                     startDateTime = startDt,
                     endDateTime = endDt,
-                    categoryId = null,
+                    categoryId = resolvedCategory?.id,
                     priority = parsed.priority,
                     reminderEnabled = false,
                     reminderMinutes = null,
-                    externalCalendarId = defaultCalId
+                    externalCalendarId = resolvedCalId
                 )
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(
-                        context.getString(R.string.voice_cmd_task_created, parsed.title)
+                        context.getString(R.string.voice_cmd_task_created, finalTaskTitle)
                     )
                 }
             }
@@ -740,8 +764,8 @@ fun HomeScreen(
             onOpenFullNoteForm = { categoryId ->
                 navController.navigate(Screen.NoteDetail.createRoute(null, categoryId))
             },
-            onCreateCategory = { name, color, icon, forTasks, forNotes, onCreated ->
-                viewModel.createQuickCategory(name, color, icon, forTasks, forNotes, onCreated)
+            onCreateCategory = { draft, onCreated ->
+                viewModel.createQuickCategory(draft, onCreated)
             }
         )
     }

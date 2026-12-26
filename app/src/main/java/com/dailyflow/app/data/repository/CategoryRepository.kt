@@ -45,7 +45,10 @@ class CategoryRepository @Inject constructor(
         color: String,
         icon: String,
         forTasks: Boolean = true,
-        forNotes: Boolean = true
+        forNotes: Boolean = true,
+        defaultCalendarId: Long? = null,
+        defaultDurationMinutes: Int? = null,
+        keywords: String? = null
     ): Category {
         val nextSortOrder = (categoryDao.getMaxSortOrder() ?: -1) + 1
         val created = Category(
@@ -55,7 +58,10 @@ class CategoryRepository @Inject constructor(
             icon = icon,
             forTasks = forTasks,
             forNotes = forNotes,
-            sortOrder = nextSortOrder
+            sortOrder = nextSortOrder,
+            defaultCalendarId = defaultCalendarId,
+            defaultDurationMinutes = defaultDurationMinutes,
+            keywords = keywords?.trim()?.takeIf { it.isNotEmpty() }
         )
         categoryDao.insertCategory(created)
         return created

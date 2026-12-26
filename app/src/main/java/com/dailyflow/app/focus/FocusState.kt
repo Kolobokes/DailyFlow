@@ -1,5 +1,6 @@
 package com.dailyflow.app.focus
 
+import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Task
 import java.time.Duration
 import java.util.Locale
@@ -47,13 +48,18 @@ data class FocusSessionState(
         const val DEFAULT_FOCUS_MINUTES = 25
         val PRESET_MINUTES = listOf(15, 25, 45, 60)
 
-        fun defaultDurationMinutesForTask(task: Task): Int {
+        fun defaultDurationMinutesForTask(task: Task, category: Category? = null): Int {
             val start = task.startDateTime
             val end = task.endDateTime
             if (start != null && end != null && end.isAfter(start)) {
                 val planned = Duration.between(start, end).toMinutes().toInt()
                 if (planned in 5..180) {
                     return planned
+                }
+            }
+            category?.defaultDurationMinutes?.let { catDuration ->
+                if (catDuration in 5..180) {
+                    return catDuration
                 }
             }
             return DEFAULT_FOCUS_MINUTES

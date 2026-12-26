@@ -46,6 +46,7 @@ fun CategoryManagementScreen(
 ) {
     val categoryItems by viewModel.categoryItems.collectAsState()
     val allCategories by viewModel.allCategories.collectAsState()
+    val writableCalendars by viewModel.writableCalendars.collectAsState()
     val showArchived by viewModel.showArchived.collectAsState()
     val filterType by viewModel.filterType.collectAsState()
 
@@ -219,8 +220,12 @@ fun CategoryManagementScreen(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
                 ) {
                     itemsIndexed(categoryItems, key = { _, item -> item.category.id }) { index, item ->
+                        val linkedCalendarName = item.category.defaultCalendarId?.let { calId ->
+                            writableCalendars.find { it.id == calId }?.displayName
+                        }
                         CategoryManagementCard(
                             item = item,
+                            linkedCalendarName = linkedCalendarName,
                             canMoveUp = index > 0 && !item.category.isArchived,
                             canMoveDown = index < categoryItems.lastIndex && !item.category.isArchived,
                             onClick = {
@@ -245,9 +250,11 @@ fun CategoryManagementScreen(
     if (showEditorSheet) {
         CategoryEditorBottomSheet(
             category = categoryToEdit,
+            writableCalendars = writableCalendars,
+            showSmartDefaults = true,
             onDismiss = { showEditorSheet = false },
-            onSave = { id, name, color, icon, forTasks, forNotes ->
-                viewModel.saveCategory(id, name, color, icon, forTasks, forNotes)
+            onSave = { draft ->
+                viewModel.saveCategory(draft)
                 showEditorSheet = false
             },
             onArchive = { id ->
@@ -285,6 +292,7 @@ fun CategoryManagementScreen(
 @Composable
 private fun CategoryManagementCard(
     item: CategoryItemUi,
+    linkedCalendarName: String?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onClick: () -> Unit,
@@ -367,6 +375,12 @@ private fun CategoryManagementCard(
                     }
                     if (category.forNotes) {
                         ScopeMiniPill(stringResource(R.string.filter_categories_notes))
+                    }
+                    category.defaultDurationMinutes?.let { mins ->
+                        ScopeMiniPill("⏱ ${mins}m")
+                    }
+                    if (!linkedCalendarName.isNullOrBlank()) {
+                        ScopeMiniPill("📅 $linkedCalendarName")
                     }
                 }
             }

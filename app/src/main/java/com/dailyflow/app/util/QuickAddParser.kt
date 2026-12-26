@@ -1,5 +1,6 @@
 package com.dailyflow.app.util
 
+import com.dailyflow.app.data.model.Category
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -7,10 +8,16 @@ data class QuickAddParseResult(
     val cleanTitle: String,
     val detectedDate: LocalDate? = null,
     val detectedTime: LocalTime? = null,
-    val detectedDurationMinutes: Int? = null
+    val detectedDurationMinutes: Int? = null,
+    val detectedCategoryId: String? = null,
+    val detectedCategoryName: String? = null,
+    val matchedCategoryExplicitly: Boolean = false
 ) {
     val hasAnyDetection: Boolean
-        get() = detectedDate != null || detectedTime != null || detectedDurationMinutes != null
+        get() = detectedDate != null ||
+            detectedTime != null ||
+            detectedDurationMinutes != null ||
+            detectedCategoryId != null
 }
 
 object QuickAddParser {
@@ -39,7 +46,12 @@ object QuickAddParser {
         pattern = """(?iu)(?:^|\s)(сегодня|today)(?=\s|$|[,;!?)])"""
     )
 
-    fun parse(input: String, referenceDate: LocalDate = LocalDate.now()): QuickAddParseResult {
+    fun parse(
+        input: String,
+        referenceDate: LocalDate = LocalDate.now(),
+        categories: List<Category> = emptyList(),
+        forTasks: Boolean = true
+    ): QuickAddParseResult {
         if (input.isBlank()) {
             return QuickAddParseResult(cleanTitle = "")
         }
@@ -48,6 +60,21 @@ object QuickAddParser {
         var detectedDate: LocalDate? = null
         var detectedTime: LocalTime? = null
         var detectedDuration: Int? = null
+
+        // 0. Category match (#category, spoken "категория X", custom keywords, or smart synonyms)
+        val categoryMatch = if (categories.isNotEmpty()) {
+            CategoryMatcher.match(
+                text = working,
+                categories = categories,
+                forTasks = forTasks,
+                forNotes = !forTasks
+            )
+        } else {
+            null
+        }
+        if (categoryMatch != null && categoryMatch.matchedExplicitly) {
+            working = categoryMatch.cleanedText
+        }
 
         // 1. Date keywords (check "послезавтра" before "завтра")
         when {
@@ -103,7 +130,10 @@ object QuickAddParser {
             cleanTitle = cleaned.ifBlank { input.trim() },
             detectedDate = detectedDate,
             detectedTime = detectedTime,
-            detectedDurationMinutes = detectedDuration
+            detectedDurationMinutes = detectedDuration,
+            detectedCategoryId = categoryMatch?.category?.id,
+            detectedCategoryName = categoryMatch?.category?.name,
+            matchedCategoryExplicitly = categoryMatch?.matchedExplicitly == true
         )
     }
 }

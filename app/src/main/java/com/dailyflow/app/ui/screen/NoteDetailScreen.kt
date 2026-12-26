@@ -511,10 +511,11 @@ fun NoteDetailScreen(
                     category = null,
                     defaultForTasks = false,
                     defaultForNotes = true,
+                    showSmartDefaults = true,
                     onDismiss = { showCreateCategorySheet = false },
-                    onSave = { _, name, color, icon, forTasks, forNotes ->
+                    onSave = { draft ->
                         showCreateCategorySheet = false
-                        viewModel.createQuickCategory(name, color, icon, forTasks, forNotes) { created ->
+                        viewModel.createQuickCategory(draft) { created ->
                             selectedCategory = created
                         }
                     }

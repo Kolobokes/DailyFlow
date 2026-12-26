@@ -37,6 +37,7 @@ import com.dailyflow.app.ui.theme.HighPriorityColor
 import com.dailyflow.app.ui.theme.LowPriorityColor
 import com.dailyflow.app.ui.theme.MediumPriorityColor
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
+import com.dailyflow.app.util.CategoryMatcher
 import com.dailyflow.app.util.QuickAddParser
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
@@ -85,14 +86,7 @@ fun QuickAddBottomSheet(
     ) -> Unit,
     onOpenFullTaskForm: (date: LocalDate, startTime: LocalTime, endTime: LocalTime) -> Unit,
     onOpenFullNoteForm: (categoryId: String?) -> Unit,
-    onCreateCategory: ((
-        name: String,
-        color: String,
-        icon: String,
-        forTasks: Boolean,
-        forNotes: Boolean,
-        onCreated: (Category) -> Unit
-    ) -> Unit)? = null
+    onCreateCategory: ((draft: CategoryDraft, onCreated: (Category) -> Unit) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = LocalHapticFeedback.current
@@ -116,11 +110,13 @@ fun QuickAddBottomSheet(
     var ignoreParsing by remember { mutableStateOf(false) }
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var manualCategoryOverride by remember { mutableStateOf(false) }
     var selectedCalendarId by remember(defaultCalendarId, writableCalendars) {
         mutableStateOf(
             defaultCalendarId?.takeIf { id -> writableCalendars.any { it.id == id } }
         )
     }
+    var manualCalendarOverride by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(Priority.LOW) }
     var reminderEnabled by remember { mutableStateOf(false) }
 
@@ -130,12 +126,33 @@ fun QuickAddBottomSheet(
     var isVoiceListening by remember { mutableStateOf(false) }
     var voicePartialText by remember { mutableStateOf("") }
 
-    val parsed = remember(rawTitle, mode, ignoreParsing, today) {
-        if (mode == QuickAddMode.TASK && !ignoreParsing) {
-            QuickAddParser.parse(rawTitle, referenceDate = today)
+    val filteredCategories = remember(categories, mode) {
+        categories.filter { cat ->
+            !cat.isArchived && if (mode == QuickAddMode.TASK) cat.forTasks else cat.forNotes
+        }
+    }
+
+    val parsed = remember(rawTitle, mode, ignoreParsing, today, filteredCategories) {
+        if (!ignoreParsing) {
+            QuickAddParser.parse(
+                input = rawTitle,
+                referenceDate = today,
+                categories = filteredCategories,
+                forTasks = mode == QuickAddMode.TASK
+            )
         } else {
             null
         }
+    }
+
+    val effectiveCategoryId = if (!manualCategoryOverride && parsed?.detectedCategoryId != null) {
+        parsed.detectedCategoryId
+    } else {
+        selectedCategoryId
+    }
+
+    val effectiveCategory = remember(effectiveCategoryId, filteredCategories) {
+        filteredCategories.find { it.id == effectiveCategoryId }
     }
 
     val effectiveDate = if (!manualDateOverride && parsed?.detectedDate != null) {
@@ -150,16 +167,19 @@ fun QuickAddBottomSheet(
         selectedTime
     }
 
-    val effectiveDuration = if (!manualDurationOverride && parsed?.detectedDurationMinutes != null) {
-        parsed.detectedDurationMinutes
-    } else {
-        durationMinutes
+    val effectiveDuration = when {
+        !manualDurationOverride && parsed?.detectedDurationMinutes != null -> parsed.detectedDurationMinutes
+        !manualDurationOverride && effectiveCategory?.defaultDurationMinutes != null -> effectiveCategory.defaultDurationMinutes
+        else -> durationMinutes
     }
 
-    val filteredCategories = remember(categories, mode) {
-        categories.filter { cat ->
-            !cat.isArchived && if (mode == QuickAddMode.TASK) cat.forTasks else cat.forNotes
+    val effectiveCalendarId = when {
+        !manualCalendarOverride &&
+            effectiveCategory?.defaultCalendarId != null &&
+            writableCalendars.any { it.id == effectiveCategory.defaultCalendarId } -> {
+            effectiveCategory.defaultCalendarId
         }
+        else -> selectedCalendarId
     }
 
     LaunchedEffect(Unit) {
@@ -187,17 +207,22 @@ fun QuickAddBottomSheet(
                     taskDescription.trim().takeIf { it.isNotEmpty() },
                     startDt,
                     endDt,
-                    selectedCategoryId,
+                    effectiveCategoryId,
                     priority,
                     reminderEnabled,
                     if (reminderEnabled) defaultReminderMinutes else null,
-                    selectedCalendarId
+                    effectiveCalendarId
                 )
             } else {
+                val finalNoteTitle = if (!ignoreParsing && parsed != null && parsed.matchedCategoryExplicitly) {
+                    parsed.cleanTitle
+                } else {
+                    trimmedTitle
+                }
                 onCreateNote(
-                    trimmedTitle,
+                    finalNoteTitle,
                     noteContent.trim(),
-                    selectedCategoryId,
+                    effectiveCategoryId,
                     if (noteLinkToDay) effectiveDate.atStartOfDay() else null,
                     noteIsChecklist
                 )
@@ -300,7 +325,17 @@ fun QuickAddBottomSheet(
                             if (cmd is VoiceCommand.CreateNote) {
                                 mode = QuickAddMode.NOTE
                                 noteIsChecklist = cmd.isChecklist
-                                rawTitle = cmd.parsedNote.title
+                                val catMatch = CategoryMatcher.match(
+                                    text = cmd.parsedNote.title,
+                                    categories = categories,
+                                    forTasks = false,
+                                    forNotes = true
+                                )
+                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else cmd.parsedNote.title
+                                catMatch.category?.let { cat ->
+                                    selectedCategoryId = cat.id
+                                    manualCategoryOverride = true
+                                }
                                 if (cmd.parsedNote.content != cmd.parsedNote.title) {
                                     noteContent = cmd.parsedNote.content
                                 }
@@ -310,11 +345,21 @@ fun QuickAddBottomSheet(
                                 }
                             } else if (mode == QuickAddMode.TASK) {
                                 val parsedVoice = VoiceParser.parseTaskFromVoice(spoken)
-                                rawTitle = parsedVoice.title
+                                val catMatch = CategoryMatcher.match(
+                                    text = parsedVoice.title,
+                                    categories = categories,
+                                    forTasks = true,
+                                    forNotes = false
+                                )
+                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedVoice.title
                                 parsedVoice.description?.let { desc ->
                                     taskDescription = desc
                                 }
                                 ignoreParsing = true
+                                catMatch.category?.let { cat ->
+                                    selectedCategoryId = cat.id
+                                    manualCategoryOverride = true
+                                }
                                 parsedVoice.dateTime?.let { dt ->
                                     selectedDate = dt.toLocalDate()
                                     selectedTime = dt.toLocalTime()
@@ -330,7 +375,17 @@ fun QuickAddBottomSheet(
                                 }
                             } else {
                                 val parsedNote = VoiceParser.parseNoteFromVoice(spoken)
-                                rawTitle = parsedNote.title
+                                val catMatch = CategoryMatcher.match(
+                                    text = parsedNote.title,
+                                    categories = categories,
+                                    forTasks = false,
+                                    forNotes = true
+                                )
+                                rawTitle = if (catMatch.matchedExplicitly) catMatch.cleanedText else parsedNote.title
+                                catMatch.category?.let { cat ->
+                                    selectedCategoryId = cat.id
+                                    manualCategoryOverride = true
+                                }
                                 if (parsedNote.content != parsedNote.title) {
                                     noteContent = parsedNote.content
                                 }
@@ -387,22 +442,26 @@ fun QuickAddBottomSheet(
 
             // Smart parser detection banner
             AnimatedVisibility(
-                visible = mode == QuickAddMode.TASK && parsed != null && parsed.hasAnyDetection
+                visible = parsed != null && parsed.hasAnyDetection
             ) {
                 parsed?.let { p ->
                     val summaryParts = buildList {
-                        p.detectedDate?.let { d ->
-                            add(
-                                when (d) {
-                                    today -> stringResource(R.string.quick_add_today)
-                                    tomorrow -> stringResource(R.string.quick_add_tomorrow)
-                                    else -> d.format(shortDateFormatter)
-                                }
-                            )
+                        if (mode == QuickAddMode.TASK) {
+                            p.detectedDate?.let { d ->
+                                add(
+                                    when (d) {
+                                        today -> stringResource(R.string.quick_add_today)
+                                        tomorrow -> stringResource(R.string.quick_add_tomorrow)
+                                        else -> d.format(shortDateFormatter)
+                                    }
+                                )
+                            }
+                            p.detectedTime?.let { t -> add(t.format(timeFormatter)) }
+                            p.detectedDurationMinutes?.let { m -> add("${m}м") }
                         }
-                        p.detectedTime?.let { t -> add(t.format(timeFormatter)) }
-                        p.detectedDurationMinutes?.let { m -> add("${m}м") }
+                        p.detectedCategoryName?.let { catName -> add("#$catName") }
                     }
+                    if (summaryParts.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
@@ -445,6 +504,7 @@ fun QuickAddBottomSheet(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -684,11 +744,12 @@ fun QuickAddBottomSheet(
                         val catContainerColor = remember(cat.color, darkTheme) {
                             com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
                         }
-                        val isSelected = selectedCategoryId == cat.id
+                        val isSelected = effectiveCategoryId == cat.id
                         FilterChip(
                             selected = isSelected,
                             onClick = {
                                 selectedCategoryId = if (isSelected) null else cat.id
+                                manualCategoryOverride = true
                             },
                             shape = RoundedCornerShape(12.dp),
                             leadingIcon = {
@@ -729,8 +790,11 @@ fun QuickAddBottomSheet(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
-                            selected = selectedCalendarId == null,
-                            onClick = { selectedCalendarId = null },
+                            selected = effectiveCalendarId == null,
+                            onClick = {
+                                selectedCalendarId = null
+                                manualCalendarOverride = true
+                            },
                             shape = RoundedCornerShape(12.dp),
                             leadingIcon = {
                                 Icon(
@@ -743,10 +807,13 @@ fun QuickAddBottomSheet(
                         )
                     }
                     items(writableCalendars, key = { it.id }) { cal ->
-                        val isSelected = selectedCalendarId == cal.id
+                        val isSelected = effectiveCalendarId == cal.id
                         FilterChip(
                             selected = isSelected,
-                            onClick = { selectedCalendarId = if (isSelected) null else cal.id },
+                            onClick = {
+                                selectedCalendarId = if (isSelected) null else cal.id
+                                manualCalendarOverride = true
+                            },
                             shape = RoundedCornerShape(12.dp),
                             leadingIcon = {
                                 Box(
@@ -889,11 +956,14 @@ fun QuickAddBottomSheet(
             category = null,
             defaultForTasks = mode == QuickAddMode.TASK,
             defaultForNotes = mode == QuickAddMode.NOTE,
+            writableCalendars = writableCalendars,
+            showSmartDefaults = true,
             onDismiss = { showCreateCategorySheet = false },
-            onSave = { _, name, color, icon, forTasks, forNotes ->
+            onSave = { draft ->
                 showCreateCategorySheet = false
-                onCreateCategory(name, color, icon, forTasks, forNotes) { created ->
+                onCreateCategory(draft) { created ->
                     selectedCategoryId = created.id
+                    manualCategoryOverride = true
                 }
             }
         )
