@@ -16,6 +16,7 @@ import com.dailyflow.app.ui.theme.AppearanceSettings
 import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
+import com.dailyflow.app.ui.theme.WidgetStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,8 @@ class SettingsManager @Inject constructor(
     private val customBackgroundPathKey = stringPreferencesKey("custom_background_path")
     private val backgroundScrimAlphaKey = floatPreferencesKey("background_scrim_alpha")
     private val backgroundBlurEnabledKey = booleanPreferencesKey("background_blur_enabled")
+    private val widgetStyleKey = stringPreferencesKey("widget_style")
+    private val widgetOpacityKey = floatPreferencesKey("widget_opacity")
     private val calendarSyncEnabledKey = booleanPreferencesKey("calendar_sync_enabled")
     private val calendarSelectedIdsKey = stringSetPreferencesKey("calendar_selected_ids")
     private val calendarDefaultExportIdKey = longPreferencesKey("calendar_default_export_id")
@@ -54,7 +57,9 @@ class SettingsManager @Inject constructor(
             backgroundPreset = BackgroundPreset.fromKey(prefs[backgroundPresetKey]),
             customBackgroundPath = prefs[customBackgroundPathKey]?.takeIf { it.isNotBlank() },
             backgroundScrimAlpha = (prefs[backgroundScrimAlphaKey] ?: 0.65f).coerceIn(0.30f, 0.90f),
-            backgroundBlurEnabled = prefs[backgroundBlurEnabledKey] ?: false
+            backgroundBlurEnabled = prefs[backgroundBlurEnabledKey] ?: false,
+            widgetStyle = WidgetStyle.fromKey(prefs[widgetStyleKey]),
+            widgetOpacity = (prefs[widgetOpacityKey] ?: 0.84f).coerceIn(0.45f, 1.0f)
         )
     }
 
@@ -126,6 +131,18 @@ class SettingsManager @Inject constructor(
     suspend fun setBackgroundBlurEnabled(enabled: Boolean) {
         context.settingsDataStore.edit {
             it[backgroundBlurEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setWidgetStyle(style: WidgetStyle) {
+        context.settingsDataStore.edit {
+            it[widgetStyleKey] = style.key
+        }
+    }
+
+    suspend fun setWidgetOpacity(opacity: Float) {
+        context.settingsDataStore.edit {
+            it[widgetOpacityKey] = opacity.coerceIn(0.45f, 1.0f)
         }
     }
 

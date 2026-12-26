@@ -1,9 +1,15 @@
 package com.dailyflow.app.widget
 
+import com.dailyflow.app.calendar.ExternalCalendarEvent
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
+import com.dailyflow.app.ui.theme.AppearanceSettings
+import com.dailyflow.app.ui.theme.ThemeMode
+import com.dailyflow.app.ui.theme.ThemePalette
+import com.dailyflow.app.ui.theme.WidgetStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,7 +71,90 @@ class WidgetTodaySnapshotTest {
 
         assertEquals(0, snapshot.completedCount)
         assertEquals(0, snapshot.totalCount)
+        assertEquals(0f, snapshot.progressFraction, 0.001f)
         assertNull(snapshot.hero)
         assertTrue(snapshot.tasks.isEmpty())
+    }
+
+    @Test
+    fun build_mergesExternalCalendarEventsWithoutDuplicates() {
+        val now = LocalDateTime.of(2026, 12, 24, 10, 0)
+        val tasks = listOf(
+            Task(
+                id = "t1",
+                title = "Linked meeting",
+                startDateTime = LocalDateTime.of(2026, 12, 24, 10, 0),
+                endDateTime = LocalDateTime.of(2026, 12, 24, 11, 0),
+                externalCalendarId = 1L,
+                externalCalendarEventId = 500L
+            ),
+            task("t2", "Evening wrap-up", 17, 18)
+        )
+        val external = listOf(
+            ExternalCalendarEvent(
+                eventId = 500L,
+                calendarId = 1L,
+                calendarName = "Work",
+                title = "Linked meeting",
+                description = null,
+                startDateTime = LocalDateTime.of(2026, 12, 24, 10, 0),
+                endDateTime = LocalDateTime.of(2026, 12, 24, 11, 0),
+                isAllDay = false,
+                color = 0xFF3F51B5.toInt()
+            ),
+            ExternalCalendarEvent(
+                eventId = 501L,
+                calendarId = 1L,
+                calendarName = "Work",
+                title = "Client call",
+                description = null,
+                startDateTime = LocalDateTime.of(2026, 12, 24, 13, 0),
+                endDateTime = LocalDateTime.of(2026, 12, 24, 14, 0),
+                isAllDay = false,
+                color = 0xFF10B981.toInt()
+            )
+        )
+
+        val snapshot = WidgetTodaySnapshot.build(tasks, emptyList(), now, externalEvents = external)
+
+        assertEquals("t1", snapshot.hero?.id)
+        assertEquals(2, snapshot.tasks.size)
+        assertTrue(snapshot.tasks[0].isExternalCalendarEvent)
+        assertEquals("Client call", snapshot.tasks[0].title)
+        assertFalse(snapshot.tasks[1].isExternalCalendarEvent)
+        assertEquals("t2", snapshot.tasks[1].id)
+    }
+
+    @Test
+    fun widgetThemeResolver_respectsWidgetStyleAndOpacity() {
+        val darkGlass = WidgetThemeResolver.resolve(
+            AppearanceSettings(
+                widgetStyle = WidgetStyle.GLASS_DARK,
+                palette = ThemePalette.INDIGO_FLOW,
+                widgetOpacity = 0.75f
+            ),
+            isSystemDark = false
+        )
+        assertTrue(darkGlass.isDark)
+
+        val lightGlass = WidgetThemeResolver.resolve(
+            AppearanceSettings(
+                widgetStyle = WidgetStyle.GLASS_LIGHT,
+                palette = ThemePalette.WARM_TERRACOTTA,
+                widgetOpacity = 0.90f
+            ),
+            isSystemDark = true
+        )
+        assertFalse(lightGlass.isDark)
+
+        val matchAppDark = WidgetThemeResolver.resolve(
+            AppearanceSettings(
+                widgetStyle = WidgetStyle.MATCH_APP,
+                themeMode = ThemeMode.DARK,
+                useAmoledDark = true
+            ),
+            isSystemDark = false
+        )
+        assertTrue(matchAppDark.isDark)
     }
 }

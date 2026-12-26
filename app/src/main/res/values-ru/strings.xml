@@ -461,4 +461,13 @@
     <string name="bg_preview_sample_title">09:30 · Работа над проектом</string>
     <string name="bg_preview_sample_subtitle">Предпросмотр читаемости текста</string>
     <string name="bg_save_error">Не удалось загрузить выбранное фото</string>
+
+    <!-- Widget Style Settings -->
+    <string name="settings_widget_style_title">Виджет рабочего стола</string>
+    <string name="settings_widget_style_subtitle">Стиль «стекла», прозрачность и палитра виджета</string>
+    <string name="widget_style_glass_dark">Тёмное стекло</string>
+    <string name="widget_style_glass_light">Светлое стекло</string>
+    <string name="widget_style_match_app">Тема</string>
+    <string name="widget_opacity_label">Непрозрачность фона</string>
+    <string name="widget_calendar_badge">Календарь</string>
 </resources>

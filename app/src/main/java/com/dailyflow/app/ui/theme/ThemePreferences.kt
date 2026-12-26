@@ -37,6 +37,17 @@ enum class BackgroundPreset(val key: String) {
     }
 }
 
+enum class WidgetStyle(val key: String) {
+    GLASS_DARK("glass_dark"),
+    GLASS_LIGHT("glass_light"),
+    MATCH_APP("match_app");
+
+    companion object {
+        fun fromKey(key: String?): WidgetStyle =
+            entries.firstOrNull { it.key == key } ?: GLASS_DARK
+    }
+}
+
 data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val palette: ThemePalette = ThemePalette.INDIGO_FLOW,
@@ -45,7 +56,9 @@ data class AppearanceSettings(
     val backgroundPreset: BackgroundPreset = BackgroundPreset.NONE,
     val customBackgroundPath: String? = null,
     val backgroundScrimAlpha: Float = 0.65f,
-    val backgroundBlurEnabled: Boolean = false
+    val backgroundBlurEnabled: Boolean = false,
+    val widgetStyle: WidgetStyle = WidgetStyle.GLASS_DARK,
+    val widgetOpacity: Float = 0.84f
 ) {
     val hasActiveBackground: Boolean
         get() = backgroundPreset != BackgroundPreset.NONE &&

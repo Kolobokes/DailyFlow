@@ -11,7 +11,9 @@ import com.dailyflow.app.ui.theme.AppearanceSettings
 import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
+import com.dailyflow.app.ui.theme.WidgetStyle
 import com.dailyflow.app.util.BackgroundImageManager
+import com.dailyflow.app.widget.DailyFlowWidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +26,8 @@ class SettingsViewModel @Inject constructor(
     private val privacyManager: PrivacyManager,
     private val languageManager: LanguageManager,
     private val settingsManager: SettingsManager,
-    private val backgroundImageManager: BackgroundImageManager
+    private val backgroundImageManager: BackgroundImageManager,
+    private val widgetUpdater: DailyFlowWidgetUpdater
 ) : ViewModel() {
 
     val privacyAccepted: StateFlow<Boolean> = privacyManager.privacyAccepted
@@ -58,24 +61,42 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             settingsManager.setThemeMode(mode)
+            widgetUpdater.requestUpdate()
         }
     }
 
     fun setThemePalette(palette: ThemePalette) {
         viewModelScope.launch {
             settingsManager.setThemePalette(palette)
+            widgetUpdater.requestUpdate()
         }
     }
 
     fun setUseDynamicColor(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.setUseDynamicColor(enabled)
+            widgetUpdater.requestUpdate()
         }
     }
 
     fun setUseAmoledDark(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.setUseAmoledDark(enabled)
+            widgetUpdater.requestUpdate()
+        }
+    }
+
+    fun setWidgetStyle(style: WidgetStyle) {
+        viewModelScope.launch {
+            settingsManager.setWidgetStyle(style)
+            widgetUpdater.requestUpdate()
+        }
+    }
+
+    fun setWidgetOpacity(opacity: Float) {
+        viewModelScope.launch {
+            settingsManager.setWidgetOpacity(opacity)
+            widgetUpdater.requestUpdate()
         }
     }
 

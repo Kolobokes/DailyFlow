@@ -465,4 +465,13 @@
     <string name="bg_preview_sample_title">09:30 · Deep work</string>
     <string name="bg_preview_sample_subtitle">Live contrast preview</string>
     <string name="bg_save_error">Could not load selected image</string>
+
+    <!-- Widget Style Settings -->
+    <string name="settings_widget_style_title">Home screen widget</string>
+    <string name="settings_widget_style_subtitle">Glass transparency and palette for the Today widget</string>
+    <string name="widget_style_glass_dark">Dark glass</string>
+    <string name="widget_style_glass_light">Light glass</string>
+    <string name="widget_style_match_app">App theme</string>
+    <string name="widget_opacity_label">Background opacity</string>
+    <string name="widget_calendar_badge">Cal</string>
 </resources>

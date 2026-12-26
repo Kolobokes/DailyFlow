@@ -46,6 +46,7 @@ import com.dailyflow.app.ui.theme.AppearanceSettings
 import com.dailyflow.app.ui.theme.BackgroundPreset
 import com.dailyflow.app.ui.theme.ThemeMode
 import com.dailyflow.app.ui.theme.ThemePalette
+import com.dailyflow.app.ui.theme.WidgetStyle
 import com.dailyflow.app.ui.theme.previewSwatch
 import com.dailyflow.app.ui.viewmodel.SettingsViewModel
 import kotlin.math.roundToInt
@@ -183,6 +184,16 @@ fun SettingsScreen(
                     onReset = viewModel::clearBackground,
                     onScrimChange = viewModel::setBackgroundScrimAlpha,
                     onBlurChange = viewModel::setBackgroundBlurEnabled
+                )
+            }
+
+            // Home screen widget style section
+            item {
+                WidgetStyleSectionCard(
+                    appearance = appearance,
+                    containerColor = cardBg,
+                    onStyleChange = viewModel::setWidgetStyle,
+                    onOpacityChange = viewModel::setWidgetOpacity
                 )
             }
 
@@ -807,6 +818,108 @@ private fun BackgroundSectionCard(
                         onCheckedChange = onBlurChange
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WidgetStyleSectionCard(
+    appearance: AppearanceSettings,
+    containerColor: Color,
+    onStyleChange: (WidgetStyle) -> Unit,
+    onOpacityChange: (Float) -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = containerColor
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Widgets,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_widget_style_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_widget_style_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val styles = listOf(
+                    WidgetStyle.GLASS_DARK to stringResource(R.string.widget_style_glass_dark),
+                    WidgetStyle.GLASS_LIGHT to stringResource(R.string.widget_style_glass_light),
+                    WidgetStyle.MATCH_APP to stringResource(R.string.widget_style_match_app)
+                )
+                styles.forEachIndexed { index, (style, label) ->
+                    SegmentedButton(
+                        selected = appearance.widgetStyle == style,
+                        onClick = { onStyleChange(style) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = styles.size),
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.widget_opacity_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${(appearance.widgetOpacity * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = appearance.widgetOpacity,
+                    onValueChange = onOpacityChange,
+                    valueRange = 0.45f..1.0f
+                )
             }
         }
     }
