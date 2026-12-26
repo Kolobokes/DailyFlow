@@ -5,6 +5,7 @@ import com.dailyflow.app.calendar.ExternalCalendarEvent
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
+import com.dailyflow.app.ui.theme.CategoryVisualMath
 import com.dailyflow.app.util.ScheduleShiftHelper
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -16,6 +17,7 @@ data class WidgetTaskItem(
     val timeLabel: String,
     val isCompleted: Boolean,
     val categoryColorHex: String?,
+    val categoryEmoji: String? = null,
     val isExternalCalendarEvent: Boolean = false,
     val externalEventId: Long? = null,
     val externalColorInt: Int? = null
@@ -25,7 +27,8 @@ data class WidgetHeroItem(
     val id: String,
     val title: String,
     val timeRange: String,
-    val isActiveNow: Boolean
+    val isActiveNow: Boolean,
+    val categoryEmoji: String? = null
 )
 
 data class WidgetTodaySnapshot(
@@ -48,7 +51,7 @@ data class WidgetTodaySnapshot(
             maxItems: Int = 8,
             externalEvents: List<ExternalCalendarEvent> = emptyList()
         ): WidgetTodaySnapshot {
-            val categoryColors = categories.associate { it.id to it.color }
+            val categoryById = categories.associateBy { it.id }
             val activeTasks = tasks.filter { it.status != TaskStatus.CANCELLED }
             val completedCount = activeTasks.count { it.status == TaskStatus.COMPLETED }
             val totalCount = activeTasks.size
@@ -58,11 +61,13 @@ data class WidgetTodaySnapshot(
                 val start = info.task.startDateTime?.format(timeFormatter).orEmpty()
                 val end = info.task.endDateTime?.format(timeFormatter)
                 val range = if (end != null) "$start–$end" else start
+                val heroCat = info.task.categoryId?.let { categoryById[it] }
                 WidgetHeroItem(
                     id = info.task.id,
                     title = info.task.title,
                     timeRange = range,
-                    isActiveNow = info.isActiveNow
+                    isActiveNow = info.isActiveNow,
+                    categoryEmoji = CategoryVisualMath.extractEmoji(heroCat?.icon)
                 )
             }
 
@@ -85,7 +90,8 @@ data class WidgetTodaySnapshot(
                             title = task.title,
                             timeLabel = task.startDateTime?.format(timeFormatter).orEmpty(),
                             isCompleted = task.status == TaskStatus.COMPLETED,
-                            categoryColorHex = task.categoryId?.let { categoryColors[it] }
+                            categoryColorHex = task.categoryId?.let { categoryById[it]?.color },
+                            categoryEmoji = task.categoryId?.let { CategoryVisualMath.extractEmoji(categoryById[it]?.icon) }
                         )
                     )
                 }

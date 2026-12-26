@@ -494,17 +494,46 @@ fun TaskDetailScreen(
 
                 ExposedDropdownMenuBox(expanded = categoryMenuExpanded, onExpandedChange = { categoryMenuExpanded = !categoryMenuExpanded }) {
                     OutlinedTextField(
-                        value = selectedCategory?.name ?: "",
+                        value = selectedCategory?.name ?: stringResource(R.string.category_none),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.task_category)) },
+                        leadingIcon = {
+                            val cat = selectedCategory
+                            if (cat != null) {
+                                com.dailyflow.app.ui.components.CategoryAvatar(
+                                    colorHex = cat.color,
+                                    iconKey = cat.icon,
+                                    size = 26.dp,
+                                    iconSize = 15.dp
+                                )
+                            } else {
+                                Icon(Icons.Default.Label, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        },
                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth().menuAnchor()
                     )
                     ExposedDropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.category_none)) },
+                            leadingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                selectedCategory = null
+                                categoryMenuExpanded = false
+                            }
+                        )
                         uiState.categories.forEach { category ->
                             DropdownMenuItem(
                                 text = { Text(category.name) },
+                                leadingIcon = {
+                                    com.dailyflow.app.ui.components.CategoryAvatar(
+                                        colorHex = category.color,
+                                        iconKey = category.icon,
+                                        size = 26.dp,
+                                        iconSize = 15.dp
+                                    )
+                                },
                                 onClick = {
                                     selectedCategory = category
                                     categoryMenuExpanded = false

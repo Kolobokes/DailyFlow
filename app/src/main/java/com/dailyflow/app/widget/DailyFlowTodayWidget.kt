@@ -341,7 +341,7 @@ private fun TodayWidgetContent(
                         )
                         Spacer(modifier = GlanceModifier.height(2.dp))
                         Text(
-                            text = hero.title,
+                            text = if (hero.categoryEmoji != null) "${hero.categoryEmoji} ${hero.title}" else hero.title,
                             style = TextStyle(
                                 color = ColorProvider(palette.heroTextColor),
                                 fontSize = 14.sp,
@@ -542,7 +542,7 @@ private fun WidgetTaskPillRow(
                 Spacer(modifier = GlanceModifier.width(8.dp))
             }
             Text(
-                text = item.title,
+                text = if (item.categoryEmoji != null) "${item.categoryEmoji} ${item.title}" else item.title,
                 style = TextStyle(
                     color = ColorProvider(
                         if (item.isCompleted) palette.textSecondaryColor else palette.textPrimaryColor

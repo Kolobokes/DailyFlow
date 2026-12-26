@@ -160,10 +160,12 @@ fun TaskCard(
     val isCancelled = task.status == TaskStatus.CANCELLED
     val isOverdue = task.endDateTime?.isBefore(LocalDateTime.now()) == true && task.status == TaskStatus.PENDING
 
+    val dark = isAppInDarkTheme()
     val parsedCategoryColor = remember(category?.color) {
-        category?.color?.let {
-            runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
-        }
+        category?.color?.let { CategoryColorPalette.parseColor(it) }
+    }
+    val readableCategoryColor = remember(category?.color, dark) {
+        category?.color?.let { CategoryColorPalette.adaptiveContentColor(it, dark) }
     }
     val accentColor = when (task.status) {
         TaskStatus.COMPLETED -> CompletedColor
@@ -174,7 +176,7 @@ fun TaskCard(
     val containerColor = when (task.status) {
         TaskStatus.COMPLETED -> CompletedColor.copy(alpha = 0.11f)
         TaskStatus.CANCELLED -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-        TaskStatus.PENDING -> parsedCategoryColor?.copy(alpha = 0.12f)
+        TaskStatus.PENDING -> category?.color?.let { CategoryColorPalette.adaptiveContainerColor(it, dark) }
             ?: MaterialTheme.colorScheme.surfaceContainerLowest
     }
 
@@ -290,16 +292,15 @@ fun TaskCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(
-                                    imageVector = getCategoryIcon(category.icon),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                    tint = parsedCategoryColor ?: MaterialTheme.colorScheme.primary
+                                CategoryIcon(
+                                    iconKey = category.icon,
+                                    tint = readableCategoryColor ?: MaterialTheme.colorScheme.primary,
+                                    size = 13.dp
                                 )
                                 Text(
                                     text = category.name,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = parsedCategoryColor ?: MaterialTheme.colorScheme.primary,
+                                    color = readableCategoryColor ?: MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -423,15 +424,4 @@ fun TaskCard(
     }
 }
 
-private fun getCategoryIcon(iconName: String): ImageVector {
-    return when (iconName) {
-        "work" -> Icons.Default.Work
-        "home" -> Icons.Default.Home
-        "health" -> Icons.Default.LocalHospital
-        "education" -> Icons.Default.School
-        "finance" -> Icons.Default.AttachMoney
-        "shopping" -> Icons.Default.ShoppingCart
-        "sport" -> Icons.Default.Sports
-        else -> Icons.Default.Category
-    }
-}
+

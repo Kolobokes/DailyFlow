@@ -663,11 +663,14 @@ fun QuickAddBottomSheet(
 
             // Categories row
             if (filteredCategories.isNotEmpty()) {
+                val darkTheme = isAppInDarkTheme()
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filteredCategories, key = { it.id }) { cat ->
-                        val catColor = remember(cat.color) {
-                            runCatching { Color(android.graphics.Color.parseColor(cat.color)) }
-                                .getOrDefault(Color(0xFF4F6AF5))
+                        val catContentColor = remember(cat.color, darkTheme) {
+                            com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                        }
+                        val catContainerColor = remember(cat.color, darkTheme) {
+                            com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
                         }
                         val isSelected = selectedCategoryId == cat.id
                         FilterChip(
@@ -677,13 +680,16 @@ fun QuickAddBottomSheet(
                             },
                             shape = RoundedCornerShape(12.dp),
                             leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(catColor)
+                                CategoryIcon(
+                                    iconKey = cat.icon,
+                                    tint = catContentColor,
+                                    size = 16.dp
                                 )
                             },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = catContainerColor,
+                                selectedLabelColor = catContentColor
+                            ),
                             label = { Text(cat.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }

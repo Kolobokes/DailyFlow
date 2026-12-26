@@ -225,14 +225,17 @@ fun FocusScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (!state.categoryName.isNullOrBlank()) {
+                    val dark = com.dailyflow.app.ui.components.isAppInDarkTheme()
+                    val badgeContent = com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContentColor(accentColor, dark)
+                    val badgeContainer = com.dailyflow.app.ui.theme.CategoryColorPalette.adaptiveContainerColor(accentColor, dark)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = accentColor.copy(alpha = 0.16f)
+                        color = badgeContainer
                     ) {
                         Text(
                             text = state.categoryName!!,
                             style = MaterialTheme.typography.labelMedium,
-                            color = accentColor,
+                            color = badgeContent,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }

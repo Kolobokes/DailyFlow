@@ -27,7 +27,11 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.ui.components.CategoryBadgePill
+import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.isAppInDarkTheme
+import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.viewmodel.NotesViewModel
 import java.time.format.DateTimeFormatter
@@ -112,11 +116,24 @@ fun NotesScreen(navController: NavController) {
                     )
                 }
                 items(categories) { category ->
-                    val categoryColor = Color(android.graphics.Color.parseColor(category.color))
+                    val darkTheme = isAppInDarkTheme()
+                    val catContent = remember(category.color, darkTheme) {
+                        CategoryColorPalette.adaptiveContentColor(category.color, darkTheme)
+                    }
+                    val catContainer = remember(category.color, darkTheme) {
+                        CategoryColorPalette.adaptiveContainerColor(category.color, darkTheme)
+                    }
                     FilterChip(
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.height(34.dp),
                         selected = selectedCategoryId == category.id,
                         onClick = { viewModel.selectCategory(category.id) },
+                        leadingIcon = {
+                            CategoryIcon(
+                                iconKey = category.icon,
+                                tint = catContent,
+                                size = 15.dp
+                            )
+                        },
                         label = {
                             Text(
                                 text = category.name,
@@ -125,8 +142,8 @@ fun NotesScreen(navController: NavController) {
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = categoryColor.copy(alpha = 0.25f),
-                            selectedLabelColor = categoryColor,
+                            selectedContainerColor = catContainer,
+                            selectedLabelColor = catContent,
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             labelColor = MaterialTheme.colorScheme.onSurface
                         )
@@ -154,13 +171,18 @@ fun NoteListItem(note: Note, category: Category?, navController: NavController) 
     val alpha = if (note.isCompleted) 0.6f else 1f
     val textDecoration = if (note.isCompleted) TextDecoration.LineThrough else null
 
+    val darkTheme = isAppInDarkTheme()
+    val cardBg = remember(category?.color, darkTheme) {
+        category?.color?.let { CategoryColorPalette.adaptiveContainerColor(it, darkTheme) }
+    } ?: MaterialTheme.colorScheme.surfaceVariant
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(alpha)
             .clickable { navController.navigate(Screen.NoteDetail.createRoute(note.id)) },
         colors = CardDefaults.cardColors(
-            containerColor = category?.color?.let { Color(android.graphics.Color.parseColor(it)).copy(alpha = 0.1f) } ?: MaterialTheme.colorScheme.surfaceVariant
+            containerColor = cardBg
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -196,11 +218,11 @@ fun NoteListItem(note: Note, category: Category?, navController: NavController) 
             
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 category?.let {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Circle, contentDescription = null, tint = Color(android.graphics.Color.parseColor(it.color)), modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = it.name, style = MaterialTheme.typography.labelSmall)
-                    }
+                    CategoryBadgePill(
+                        name = it.name,
+                        colorHex = it.color,
+                        iconKey = it.icon
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     note.dateTime?.let {

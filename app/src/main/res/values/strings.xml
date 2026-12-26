@@ -475,4 +475,13 @@
     <string name="widget_style_match_app">App theme</string>
     <string name="widget_opacity_label">Background opacity</string>
     <string name="widget_calendar_badge">Cal</string>
+
+    <!-- Modern Categories (Stage K1) -->
+    <string name="category_none">No category</string>
+    <string name="category_add_starter_pack">Add starter pack</string>
+    <string name="category_starter_added">Added %d starter categories</string>
+    <string name="category_starter_already_present">All starter categories are already added</string>
+    <string name="category_icons_tab">Icons</string>
+    <string name="category_emoji_tab">Emoji</string>
+    <string name="category_emoji_custom_hint">Or type any Emoji…</string>
 </resources>

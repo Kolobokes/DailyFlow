@@ -10,6 +10,9 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY name")
     fun getAllCategories(): Flow<List<Category>>
 
+    @Query("SELECT * FROM categories ORDER BY name")
+    suspend fun getAllCategoriesSnapshot(): List<Category>
+
     @Query("SELECT * FROM categories WHERE forTasks = 1 AND isArchived = 0 ORDER BY name")
     fun getTaskCategories(): Flow<List<Category>>
 
@@ -18,6 +21,9 @@ interface CategoryDao {
     
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategory(category: Category)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCategoriesIfAbsent(categories: List<Category>)
     
     @Update
     suspend fun updateCategory(category: Category)

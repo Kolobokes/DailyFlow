@@ -17,8 +17,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.focus.FocusTimerService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.Locale
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.AppBackgroundSurface
 import com.dailyflow.app.ui.navigation.DailyFlowNavigation
@@ -32,6 +38,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsManager: SettingsManager
+
+    @Inject
+    lateinit var categoryRepository: CategoryRepository
 
     private var pendingTaskId by mutableStateOf<String?>(null)
     private var pendingOpenFocus by mutableStateOf(false)
@@ -50,6 +59,13 @@ class MainActivity : AppCompatActivity() {
 
         askNotificationPermission()
         handleIncomingIntent(intent)
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val appLocales = AppCompatDelegate.getApplicationLocales()
+            val locale = if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
+            val isRussian = locale.language.equals("ru", ignoreCase = true)
+            runCatching { categoryRepository.ensureStarterCategoriesOnFirstRun(isRussian) }
+        }
 
         setContent {
             val appearance by settingsManager.appearanceSettings.collectAsState(

@@ -80,4 +80,11 @@ class CategoryManagementViewModel @Inject constructor(
             categoryRepository.unarchiveCategory(id)
         }
     }
+
+    fun addStarterCategories(isRussian: Boolean, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val added = categoryRepository.addMissingStarterCategories(isRussian)
+            onDone(added)
+        }
+    }
 }

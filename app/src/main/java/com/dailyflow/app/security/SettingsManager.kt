@@ -19,6 +19,7 @@ import com.dailyflow.app.ui.theme.ThemePalette
 import com.dailyflow.app.ui.theme.WidgetStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,6 +44,7 @@ class SettingsManager @Inject constructor(
     private val calendarSyncEnabledKey = booleanPreferencesKey("calendar_sync_enabled")
     private val calendarSelectedIdsKey = stringSetPreferencesKey("calendar_selected_ids")
     private val calendarDefaultExportIdKey = longPreferencesKey("calendar_default_export_id")
+    private val defaultCategoriesSeededKey = booleanPreferencesKey("default_categories_seeded")
 
     val defaultReminderMinutes: Flow<Int> = context.settingsDataStore.data.map {
         it[defaultReminderMinutesKey] ?: 60
@@ -170,6 +172,16 @@ class SettingsManager @Inject constructor(
     suspend fun setDefaultExportCalendarId(calendarId: Long?) {
         context.settingsDataStore.edit {
             it[calendarDefaultExportIdKey] = calendarId ?: -1L
+        }
+    }
+
+    suspend fun isDefaultCategoriesSeeded(): Boolean {
+        return context.settingsDataStore.data.map { it[defaultCategoriesSeededKey] ?: false }.first()
+    }
+
+    suspend fun markDefaultCategoriesSeeded() {
+        context.settingsDataStore.edit {
+            it[defaultCategoriesSeededKey] = true
         }
     }
 }

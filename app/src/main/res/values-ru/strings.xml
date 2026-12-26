@@ -471,4 +471,13 @@
     <string name="widget_style_match_app">Тема</string>
     <string name="widget_opacity_label">Непрозрачность фона</string>
     <string name="widget_calendar_badge">Календарь</string>
+
+    <!-- Modern Categories (Stage K1) -->
+    <string name="category_none">Без категории</string>
+    <string name="category_add_starter_pack">Готовый набор</string>
+    <string name="category_starter_added">Добавлено базовых категорий: %d</string>
+    <string name="category_starter_already_present">Все базовые категории уже есть</string>
+    <string name="category_icons_tab">Иконки</string>
+    <string name="category_emoji_tab">Emoji</string>
+    <string name="category_emoji_custom_hint">Или введите любой Emoji…</string>
 </resources>
