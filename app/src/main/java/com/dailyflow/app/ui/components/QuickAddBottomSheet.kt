@@ -295,6 +295,10 @@ fun QuickAddBottomSheet(
                                 if (cmd.parsedNote.content != cmd.parsedNote.title) {
                                     noteContent = cmd.parsedNote.content
                                 }
+                                cmd.parsedNote.date?.let { noteDate ->
+                                    selectedDate = noteDate
+                                    manualDateOverride = true
+                                }
                             } else if (mode == QuickAddMode.TASK) {
                                 val parsedVoice = VoiceParser.parseTaskFromVoice(spoken)
                                 rawTitle = parsedVoice.title
@@ -316,7 +320,15 @@ fun QuickAddBottomSheet(
                                     priority = Priority.HIGH
                                 }
                             } else {
-                                rawTitle = spoken
+                                val parsedNote = VoiceParser.parseNoteFromVoice(spoken)
+                                rawTitle = parsedNote.title
+                                if (parsedNote.content != parsedNote.title) {
+                                    noteContent = parsedNote.content
+                                }
+                                parsedNote.date?.let { noteDate ->
+                                    selectedDate = noteDate
+                                    manualDateOverride = true
+                                }
                             }
                         }
                     )

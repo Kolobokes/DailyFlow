@@ -16,15 +16,27 @@ object VoiceParser {
         pattern = """(?iu)^\s*(?:задача|задачу|заметка|заметку|чек-?лист|task|note|checklist)\s*[:,-]?\s*"""
     )
 
-    // Optional spoken lead-in for title, e.g. "в названии укажи ...", "название задачи ..."
+    // Optional spoken lead-in for title, e.g. "в названии укажи ...", "название задачи ...", "с названием ..."
     private val titleLeadInRegex = Regex(
-        pattern = """(?iu)^\s*(?:(?:в\s+)?названи[еия](?:\s+задачи)?|заголовок|title|name)(?:\s+(?:задачи|укажи|напиши|отметь|поставь|добавь|будет|сделай|is|set))*\s*[:,-]?\s*"""
+        pattern = """(?iu)^\s*(?:(?:[вс]\s+)?названи(?:ем|е|и|я|ю)(?:\s+(?:задачи|заметки))?|заголовок(?:\s+(?:задачи|заметки))?|(?:with\s+)?title|name)(?:\s+(?:задачи|заметки|укажи|напиши|отметь|поставь|добавь|будет|сделай|is|set))*\s*[:,-]?\s*"""
     )
 
-    // Natural spoken separator between title and description, e.g.
-    // "а в описании укажи ...", "в описании ...", "описание ...", "с описанием ...", "комментарий ...", "description ..."
+    // Natural spoken separator between title and description/body, e.g.
+    // "а в описании укажи ...", "в описании ...", "описание ...", "а в тексте ...", "с текстом ...", "текст заметки ...", "description ..."
     private val descriptionSeparatorRegex = Regex(
-        pattern = """(?iu)(?:^|\s)(?:[,;—-]\s*)?(?:(?:а|и)\s+)?(?:(?:в\s+)?описани[еия](?:\s+задачи)?|с\s+описанием|комментари[йя]|подробност[иь]|детал[иь]|текст\s+задачи|in\s+(?:the\s+)?description|with\s+description|description|details|comment)(?:\s+(?:задачи|укажи|напиши|отметь|добавь|поставь|написать|указать|отметить|добавить|будет|сделай|is|add|put))*\s*[:,-]?\s+"""
+        pattern = """(?iu)(?:^|\s)(?:[,;—-]\s*)?(?:(?:а|и)\s+)?(?:(?:в\s+)?описани[еия](?:\s+(?:задачи|заметки))?|с\s+описанием|в\s+тексте(?:\s+(?:задачи|заметки))?|с\s+текстом|текст\s+(?:задачи|заметки)|(?:а|и)\s+текст|содержани[еия]|комментари[йя]|подробност[иь]|детал[иь]|in\s+(?:the\s+)?description|with\s+description|description|with\s+text|in\s+(?:the\s+)?body|body|content|details|comment)(?:\s+(?:задачи|заметки|укажи|напиши|отметь|добавь|поставь|написать|указать|отметить|добавить|будет|сделай|is|add|put))*\s*[:,-]?\s+"""
+    )
+
+    private val noteLeadInStripRegex = Regex(
+        pattern = """(?iu)^\s*(?:(?:пожалуйста|хочу|нужно|надо|давай|мне|нужна|нужен|себе|ещё|еще|одну|один|новую|новая|новый|новое|новые|в|во|создай|создать|создадим|добавь|добавить|сделай|сделать|сделаем|запиши|записать|напиши|написать|сохрани|сохранить|зафиксируй|зафиксировать|оставь|оставить|положи|положить|помести|поместить|поставь|поставить|пометь|пометить|отметь|отметить|составь|составить|заведи|завести|открой|открыть|create|add|make|take|write|save|put|keep|jot|down|log|new|a|an|the|my|to|in|into)\s+)*(?:заметк(?:а|у|и|е|ой|ах|ам)?|чек[\s-]?лист(?:а|у|е|ом|ы)?|notes?|checklist|memo)(?:\s*[:,-]\s*|\s+|$)"""
+    )
+
+    private val noteVerbOnlyStripRegex = Regex(
+        pattern = """(?iu)^\s*(?:пожалуйста\s+)?(?:запиши|записать|сохрани|сохранить|добавь|добавить|положи|положить|помести|поместить|отметь|отметить|зафиксируй|напиши|написать|add|save|put|write|keep|jot\s+down)\s+(?:мне\s+)?"""
+    )
+
+    private val noteInlineMarkerStripRegex = Regex(
+        pattern = """(?iu)(?:^|\s)(?:[,;—-]\s*)?(?:в\s+заметк(?:и|у|ах|е)|как\s+заметк(?:у|а)|это\s+заметк(?:а|у)|в\s+раздел\s+замет\p{L}*|в\s+чек[\s-]?лист|to\s+(?:my\s+)?notes?|in\s+(?:my\s+)?notes?|into\s+(?:my\s+)?notes?|as\s+a\s+note)(?=\s|$|[,;:.!?)])"""
     )
 
     private val relativeTimeRegex = Regex(
@@ -218,15 +230,62 @@ object VoiceParser {
         return text to null
     }
 
-    fun parseNoteFromVoice(text: String): ParsedNote {
-        val stripped = cleanSpacing(stripCommandPrefixes(text))
+    fun parseNoteFromVoice(
+        text: String,
+        now: LocalDateTime = LocalDateTime.now()
+    ): ParsedNote {
+        var working = text.trim()
+
+        // 1. Extract optional spoken date ("на завтра", "сегодня", "послезавтра", weekday)
+        var targetDate: LocalDate? = null
+        when {
+            dayAfterTomorrowRegex.containsMatchIn(working) -> {
+                targetDate = now.toLocalDate().plusDays(2)
+                working = dayAfterTomorrowRegex.replaceFirst(working, " ")
+            }
+            tomorrowRegex.containsMatchIn(working) -> {
+                targetDate = now.toLocalDate().plusDays(1)
+                working = tomorrowRegex.replaceFirst(working, " ")
+            }
+            todayRegex.containsMatchIn(working) -> {
+                targetDate = now.toLocalDate()
+                working = todayRegex.replaceFirst(working, " ")
+            }
+            else -> {
+                weekdayRegex.find(working)?.let { match ->
+                    val targetDow = parseDayOfWeek(match.groupValues[1])
+                    if (targetDow != null) {
+                        val currentDow = now.dayOfWeek.value
+                        val diff = (targetDow.value - currentDow + 7) % 7
+                        val daysToAdd = if (diff == 0) 7L else diff.toLong()
+                        targetDate = now.toLocalDate().plusDays(daysToAdd)
+                        working = working.removeRange(match.range)
+                    }
+                }
+            }
+        }
+
+        // 2. Strip note command prefixes and inline/trailing destination markers ("в заметки", "как заметку")
+        val beforeLeadStrip = working
+        working = noteLeadInStripRegex.replaceFirst(working, "")
+        if (working == beforeLeadStrip) {
+            working = noteInlineMarkerStripRegex.replace(working, " ")
+            working = noteVerbOnlyStripRegex.replaceFirst(working, "")
+        } else {
+            working = noteInlineMarkerStripRegex.replace(working, " ")
+        }
+        working = stripCommandPrefixes(working)
+        val stripped = cleanSpacing(working).ifBlank { cleanSpacing(stripCommandPrefixes(text)) }
+
+        // 3. Split title and body via explicit keywords, period, or colon
         val (titlePart, bodyPart) = splitTitleAndDescription(stripped)
         val title = cleanSpacing(titleLeadInRegex.replaceFirst(titlePart, "")).ifBlank { stripped }
         val content = bodyPart?.let { cleanSpacing(it) }?.takeIf { it.isNotEmpty() } ?: stripped
 
         return ParsedNote(
             title = title,
-            content = content
+            content = content,
+            date = targetDate
         )
     }
 
@@ -303,5 +362,6 @@ data class ParsedTask(
 
 data class ParsedNote(
     val title: String,
-    val content: String
+    val content: String,
+    val date: LocalDate? = null
 )

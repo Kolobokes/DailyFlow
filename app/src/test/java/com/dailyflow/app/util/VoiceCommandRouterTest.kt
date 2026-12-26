@@ -123,4 +123,66 @@ class VoiceCommandRouterTest {
         assertEquals("prepare release slides", parsed.description)
         assertEquals(LocalDateTime.of(2026, 12, 27, 10, 0), parsed.dateTime)
     }
+
+    @Test
+    fun parseCommand_recognizesNaturalRussianNotePhrases() {
+        val cases = listOf(
+            "Сделай заметку купить подарок маме" to "купить подарок маме",
+            "Добавь в заметки идею для проекта" to "идею для проекта",
+            "Новая заметка: список книг на лето" to "список книг на лето",
+            "Запиши код домофона 4589 в заметки" to "код домофона 4589",
+            "Отметь в заметках позвонить Ане" to "позвонить Ане",
+            "Мне нужно сохранить заметку рецепт пирога" to "рецепт пирога"
+        )
+        for ((utterance, expectedTitle) in cases) {
+            val cmd = VoiceCommandRouter.parseCommand(utterance, refNow)
+            assertTrue("Expected CreateNote for: $utterance, got: $cmd", cmd is VoiceCommand.CreateNote)
+            val noteCmd = cmd as VoiceCommand.CreateNote
+            assertEquals("Title mismatch for: $utterance", expectedTitle, noteCmd.parsedNote.title)
+        }
+    }
+
+    @Test
+    fun parseCommand_noteWithDateTitleAndBody() {
+        val cmd = VoiceCommandRouter.parseCommand(
+            "Создай заметку на завтра с названием Отпуск и с текстом взять паспорт и зарядку",
+            refNow
+        )
+        assertTrue(cmd is VoiceCommand.CreateNote)
+        val note = (cmd as VoiceCommand.CreateNote).parsedNote
+        assertEquals("Отпуск", note.title)
+        assertEquals("взять паспорт и зарядку", note.content)
+        assertEquals(refNow.toLocalDate().plusDays(1), note.date)
+    }
+
+    @Test
+    fun parseCommand_recognizesNaturalEnglishNotePhrases() {
+        val cmd1 = VoiceCommandRouter.parseCommand(
+            "Make a note title Dentist description bring insurance card",
+            refNow
+        )
+        assertTrue(cmd1 is VoiceCommand.CreateNote)
+        val note1 = (cmd1 as VoiceCommand.CreateNote).parsedNote
+        assertEquals("Dentist", note1.title)
+        assertEquals("bring insurance card", note1.content)
+
+        val cmd2 = VoiceCommandRouter.parseCommand("Save wifi password to my notes", refNow)
+        assertTrue(cmd2 is VoiceCommand.CreateNote)
+        assertEquals("wifi password", (cmd2 as VoiceCommand.CreateNote).parsedNote.title)
+    }
+
+    @Test
+    fun parseCommand_keepsExplicitTaskAndCompleteCommandsUnaffectedByNoteWords() {
+        val taskCmd = VoiceCommandRouter.parseCommand("Создай задачу разобрать заметки", refNow)
+        assertTrue(taskCmd is VoiceCommand.CreateTask)
+
+        val plainTask = VoiceCommandRouter.parseCommand("Написать текст письма", refNow)
+        assertTrue(plainTask is VoiceCommand.CreateTask)
+        val parsedPlain = (plainTask as VoiceCommand.CreateTask).parsedTask
+        assertEquals("Написать текст письма", parsedPlain.title)
+        assertEquals(null, parsedPlain.description)
+
+        val completeCmd = VoiceCommandRouter.parseCommand("Выполни задачу заметки", refNow)
+        assertTrue(completeCmd is VoiceCommand.CompleteTask)
+    }
 }

@@ -37,8 +37,24 @@ object VoiceCommandRouter {
         pattern = """(?iu)^\s*(?:пожалуйста\s+)?(?:перенеси|передвинь|move|reschedule)\s+(?:задачу\s+)?(.+?)\s+(?:на\s+завтра|to\s+tomorrow)\s*$"""
     )
 
-    private val noteCommandRegex = Regex(
-        pattern = """(?iu)^\s*(?:пожалуйста\s+)?(?:создай\s+|добавь\s+|запиши\s+|create\s+|add\s+)?(?:новую\s+)?(заметк[ау]|чек-?лист|список\s+покупок|note|checklist)(?=\s|$|[,;:.!?)]).*$"""
+    private val explicitTaskPrefixRegex = Regex(
+        pattern = """(?iu)^\s*(?:пожалуйста\s+)?(?:(?:хочу|нужно|надо|давай)\s+)?(?:создай|создать|добавь|добавить|сделай|сделать|поставь|поставить|запланируй|create|add|make|new|schedule)?\s*(?:мне\s+|пожалуйста\s+)?(?:новую\s+|новая\s+|a\s+|an\s+|the\s+)?(?:задач[ау]|дело|task)(?=\s|$|[,;:.!?)])"""
+    )
+
+    private val explicitActionGuardRegex = Regex(
+        pattern = """(?iu)^\s*(?:пожалуйста\s+)?(?:выполни|закрой|заверши|сделал[ао]?|готово|complete|finish|close|done|check\s+off|фокус|focus(?:\s+on)?|запусти\s+фокус|начни\s+фокус|start\s+focus)(?=\s|$|[,;:.!?)])"""
+    )
+
+    private val noteLeadInRegex = Regex(
+        pattern = """(?iu)^\s*(?:(?:пожалуйста|хочу|нужно|надо|давай|мне|нужна|нужен|себе|ещё|еще|одну|один|новую|новая|новый|новое|новые|на\s+сегодня|на\s+завтра|на\s+послезавтра|в|во|создай|создать|создадим|добавь|добавить|сделай|сделать|сделаем|запиши|записать|напиши|написать|сохрани|сохранить|зафиксируй|зафиксировать|оставь|оставить|положи|положить|помести|поместить|поставь|поставить|пометь|пометить|отметь|отметить|составь|составить|заведи|завести|открой|открыть|create|add|make|take|write|save|put|keep|jot|down|log|new|a|an|the|my|to|in|into)\s+)*(заметк(?:а|у|и|е|ой|ах|ам)?|чек[\s-]?лист(?:а|у|е|ом|ы)?|список(?:\s+(?:покупок|продуктов|дел|вещей|книг|фильмов|идей))?|notes?|checklist|shopping\s+list|memo)(?=\s|$|[,;:.!?)]).*$"""
+    )
+
+    private val noteInlineMarkerRegex = Regex(
+        pattern = """(?iu)(?:^|\s)(?:в\s+заметк(?:и|у|ах|е)|как\s+заметк(?:у|а)|это\s+заметк(?:а|у)|в\s+раздел\s+замет\p{L}*|в\s+чек[\s-]?лист|to\s+(?:my\s+)?notes?|in\s+(?:my\s+)?notes?|into\s+(?:my\s+)?notes?|as\s+a\s+note)(?=\s|$|[,;:.!?)])"""
+    )
+
+    private val checklistKeywordRegex = Regex(
+        pattern = """(?iu)(?:^|\s)(?:чек[\s-]?лист\p{L}*|список(?:\s+(?:покупок|продуктов|дел|вещей|книг|фильмов|идей))?|checklist|shopping\s+list)(?=\s|$|[,;:.!?)])"""
     )
 
     fun parseCommand(
@@ -66,7 +82,18 @@ object VoiceCommandRouter {
             }
         }
 
-        // 3. Complete / close task ("выполни задачу пробежка", "закрой отчёт")
+        // 3. Create Note / Checklist — checked before "отметь..." so "отметь в заметках ..." creates a note,
+        //    while explicit task / complete / focus commands remain unaffected.
+        if (!explicitTaskPrefixRegex.containsMatchIn(trimmed) &&
+            !explicitActionGuardRegex.containsMatchIn(trimmed) &&
+            (noteLeadInRegex.matches(trimmed) || noteInlineMarkerRegex.containsMatchIn(trimmed))
+        ) {
+            val isChecklist = checklistKeywordRegex.containsMatchIn(trimmed)
+            val parsedNote = VoiceParser.parseNoteFromVoice(trimmed, now)
+            return VoiceCommand.CreateNote(parsedNote, isChecklist)
+        }
+
+        // 4. Complete / close task ("выполни задачу пробежка", "закрой отчёт")
         completePrefixRegex.matchEntire(trimmed)?.let { match ->
             val query = match.groupValues[1].trim()
             if (query.isNotEmpty()) {
@@ -74,18 +101,10 @@ object VoiceCommandRouter {
             }
         }
 
-        // 4. Start Focus ("начни фокус на дизайн", "запусти задачу отчёт")
+        // 5. Start Focus ("начни фокус на дизайн", "запусти задачу отчёт")
         focusPrefixRegex.matchEntire(trimmed)?.let { match ->
             val query = match.groupValues[1].trim()
             return VoiceCommand.StartFocus(query)
-        }
-
-        // 5. Create Note / Checklist ("заметка список покупок...", "чек-лист ...")
-        noteCommandRegex.matchEntire(trimmed)?.let { match ->
-            val kind = match.groupValues[1].lowercase()
-            val isChecklist = kind.contains("чек") || kind.contains("список") || kind.contains("checklist")
-            val parsedNote = VoiceParser.parseNoteFromVoice(trimmed)
-            return VoiceCommand.CreateNote(parsedNote, isChecklist)
         }
 
         // 6. Default: Create Task

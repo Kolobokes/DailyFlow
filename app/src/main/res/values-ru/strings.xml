@@ -430,6 +430,7 @@
     <string name="voice_cmd_sheet_hint">Нажмите на микрофон и произнесите команду</string>
     <string name="voice_cmd_examples_title">Примеры команд:</string>
     <string name="voice_cmd_example_create">«Создай задачу купить молоко завтра в 10 утра»</string>
+    <string name="voice_cmd_example_note">«Сделай заметку идеи подарков маме»</string>
     <string name="voice_cmd_example_complete">«Выполни задачу пробежка»</string>
     <string name="voice_cmd_example_focus">«Запусти фокус на дизайн»</string>
     <string name="voice_cmd_example_shift">«Сдвинь расписание на 15 минут»</string>

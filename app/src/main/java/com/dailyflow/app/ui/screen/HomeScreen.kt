@@ -328,7 +328,7 @@ fun HomeScreen(
                     title = command.parsedNote.title,
                     content = if (command.parsedNote.content != command.parsedNote.title) command.parsedNote.content else "",
                     categoryId = null,
-                    dateTime = selectedLocalDate.atStartOfDay(),
+                    dateTime = (command.parsedNote.date ?: selectedLocalDate).atStartOfDay(),
                     isChecklist = command.isChecklist
                 )
                 coroutineScope.launch {

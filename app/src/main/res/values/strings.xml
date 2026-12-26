@@ -434,6 +434,7 @@
     <string name="voice_cmd_sheet_hint">Tap the mic and say a command</string>
     <string name="voice_cmd_examples_title">Examples:</string>
     <string name="voice_cmd_example_create">“Add task call doctor tomorrow at 10 AM”</string>
+    <string name="voice_cmd_example_note">“Make a note gift ideas for Mom”</string>
     <string name="voice_cmd_example_complete">“Complete task morning run”</string>
     <string name="voice_cmd_example_focus">“Start focus on design”</string>
     <string name="voice_cmd_example_shift">“Shift schedule by 15 minutes”</string>
