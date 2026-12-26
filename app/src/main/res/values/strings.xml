@@ -420,4 +420,31 @@
     <string name="task_calendar_label">Google Calendar</string>
     <string name="quick_add_calendar_none">No calendar</string>
     <string name="calendar_all_day_label">All day</string>
+
+    <!-- Voice Input & Commands -->
+    <string name="voice_input_cd">Voice input</string>
+    <string name="voice_input_stop_cd">Stop listening</string>
+    <string name="voice_input_prompt_task">Speak task or command, e.g. “Buy milk tomorrow at 10 AM”</string>
+    <string name="voice_input_prompt_note">Dictate your note</string>
+    <string name="voice_input_listening">Listening…</string>
+    <string name="voice_input_permission_denied">Microphone permission is required for voice input</string>
+    <string name="voice_input_unavailable">Speech recognition is not available on this device</string>
+    <string name="voice_input_no_match">Could not recognize speech, please try again</string>
+    <string name="voice_cmd_sheet_title">Voice assistant</string>
+    <string name="voice_cmd_sheet_hint">Tap the mic and say a command</string>
+    <string name="voice_cmd_examples_title">Examples:</string>
+    <string name="voice_cmd_example_create">“Add task call doctor tomorrow at 10 AM”</string>
+    <string name="voice_cmd_example_complete">“Complete task morning run”</string>
+    <string name="voice_cmd_example_focus">“Start focus on design”</string>
+    <string name="voice_cmd_example_shift">“Shift schedule by 15 minutes”</string>
+    <string name="voice_cmd_example_tomorrow">“Move team sync to tomorrow”</string>
+    <string name="voice_cmd_completed">Completed: %s</string>
+    <string name="voice_cmd_moved_tomorrow">Moved to tomorrow: %s</string>
+    <string name="voice_cmd_focus_started">Starting focus: %s</string>
+    <string name="voice_cmd_task_created">Created task: %s</string>
+    <string name="voice_cmd_note_created">Created note: %s</string>
+    <string name="voice_cmd_not_found">No matching task found for “%s”</string>
+    <string name="voice_cmd_nothing_to_shift">No active task to shift today</string>
+    <string name="voice_cmd_undo">Undo</string>
+    <string name="voice_cmd_choose_task_title">Which task did you mean?</string>
 </resources>

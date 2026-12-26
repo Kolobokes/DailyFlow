@@ -43,6 +43,7 @@ fun DailyFlowNavigation(
     initialTaskId: String? = null,
     openFocusOnLaunch: Boolean = false,
     openQuickAddOnLaunch: Boolean = false,
+    openVoiceOnLaunch: Boolean = false,
     onLaunchIntentConsumed: () -> Unit = {}
 ) {
     val navController = rememberNavController()
@@ -52,14 +53,14 @@ fun DailyFlowNavigation(
     val density = LocalContext.current.resources.displayMetrics.density
 
     // Обрабатываем переходы из уведомлений (Фокус или Напоминание о задаче) и виджетов
-    LaunchedEffect(initialTaskId, openFocusOnLaunch, openQuickAddOnLaunch) {
+    LaunchedEffect(initialTaskId, openFocusOnLaunch, openQuickAddOnLaunch, openVoiceOnLaunch) {
         if (openFocusOnLaunch) {
             delay(200)
             navController.navigate(Screen.Focus.createRoute(initialTaskId)) {
                 launchSingleTop = true
             }
             onLaunchIntentConsumed()
-        } else if (openQuickAddOnLaunch) {
+        } else if (openQuickAddOnLaunch || openVoiceOnLaunch) {
             navController.navigate(Screen.Home.route) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     saveState = true
@@ -145,7 +146,9 @@ fun DailyFlowNavigation(
                 HomeScreen(
                     navController = navController,
                     openQuickAddOnStart = openQuickAddOnLaunch,
-                    onQuickAddOpened = onLaunchIntentConsumed
+                    openVoiceOnStart = openVoiceOnLaunch,
+                    onQuickAddOpened = onLaunchIntentConsumed,
+                    onVoiceOpened = onLaunchIntentConsumed
                 )
             }
             composable(Screen.Tasks.route) {

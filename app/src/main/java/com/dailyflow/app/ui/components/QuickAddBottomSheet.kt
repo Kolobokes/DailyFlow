@@ -38,6 +38,9 @@ import com.dailyflow.app.ui.theme.LowPriorityColor
 import com.dailyflow.app.ui.theme.MediumPriorityColor
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.util.QuickAddParser
+import com.dailyflow.app.util.VoiceCommand
+import com.dailyflow.app.util.VoiceCommandRouter
+import com.dailyflow.app.util.VoiceParser
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -113,6 +116,8 @@ fun QuickAddBottomSheet(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var isVoiceListening by remember { mutableStateOf(false) }
+    var voicePartialText by remember { mutableStateOf("") }
 
     val parsed = remember(rawTitle, mode, ignoreParsing, today) {
         if (mode == QuickAddMode.TASK && !ignoreParsing) {
@@ -242,7 +247,7 @@ fun QuickAddBottomSheet(
                 )
             }
 
-            // Title input
+            // Title input with integrated Voice Input button
             OutlinedTextField(
                 value = rawTitle,
                 onValueChange = {
@@ -265,6 +270,51 @@ fun QuickAddBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                trailingIcon = {
+                    VoiceInputButton(
+                        prompt = if (mode == QuickAddMode.TASK) {
+                            stringResource(R.string.voice_input_prompt_task)
+                        } else {
+                            stringResource(R.string.voice_input_prompt_note)
+                        },
+                        onListeningChanged = { listening ->
+                            isVoiceListening = listening
+                            if (!listening) voicePartialText = ""
+                        },
+                        onPartialResult = { partial -> voicePartialText = partial },
+                        onResult = { spoken ->
+                            voicePartialText = ""
+                            val cmd = VoiceCommandRouter.parseCommand(spoken)
+                            if (cmd is VoiceCommand.CreateNote) {
+                                mode = QuickAddMode.NOTE
+                                noteIsChecklist = cmd.isChecklist
+                                rawTitle = cmd.parsedNote.title
+                                if (cmd.parsedNote.content != cmd.parsedNote.title) {
+                                    noteContent = cmd.parsedNote.content
+                                }
+                            } else if (mode == QuickAddMode.TASK) {
+                                val parsedVoice = VoiceParser.parseTaskFromVoice(spoken)
+                                rawTitle = parsedVoice.title
+                                ignoreParsing = true
+                                parsedVoice.dateTime?.let { dt ->
+                                    selectedDate = dt.toLocalDate()
+                                    selectedTime = dt.toLocalTime()
+                                    manualDateOverride = true
+                                    manualTimeOverride = true
+                                }
+                                parsedVoice.durationMinutes?.let { mins ->
+                                    durationMinutes = mins
+                                    manualDurationOverride = true
+                                }
+                                if (parsedVoice.priority == Priority.HIGH) {
+                                    priority = Priority.HIGH
+                                }
+                            } else {
+                                rawTitle = spoken
+                            }
+                        }
+                    )
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(
@@ -273,6 +323,40 @@ fun QuickAddBottomSheet(
                 ),
                 keyboardActions = KeyboardActions(onDone = { submitAction() })
             )
+
+            // Live voice listening preview
+            AnimatedVisibility(visible = isVoiceListening) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (voicePartialText.isNotBlank()) {
+                                "“$voicePartialText”"
+                            } else {
+                                stringResource(R.string.voice_input_listening)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
 
             // Smart parser detection banner
             AnimatedVisibility(
@@ -487,6 +571,14 @@ fun QuickAddBottomSheet(
                     onValueChange = { noteContent = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.quick_add_note_body_placeholder)) },
+                    trailingIcon = {
+                        VoiceInputButton(
+                            prompt = stringResource(R.string.voice_input_prompt_note),
+                            onResult = { spoken ->
+                                noteContent = if (noteContent.isBlank()) spoken else "$noteContent\n$spoken"
+                            }
+                        )
+                    },
                     minLines = 2,
                     maxLines = 4,
                     shape = RoundedCornerShape(16.dp),

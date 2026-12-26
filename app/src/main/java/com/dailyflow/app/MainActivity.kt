@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingTaskId by mutableStateOf<String?>(null)
     private var pendingOpenFocus by mutableStateOf(false)
     private var pendingOpenQuickAdd by mutableStateOf(false)
+    private var pendingOpenVoice by mutableStateOf(false)
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -62,10 +63,12 @@ class MainActivity : AppCompatActivity() {
                         initialTaskId = pendingTaskId,
                         openFocusOnLaunch = pendingOpenFocus,
                         openQuickAddOnLaunch = pendingOpenQuickAdd,
+                        openVoiceOnLaunch = pendingOpenVoice,
                         onLaunchIntentConsumed = {
                             pendingTaskId = null
                             pendingOpenFocus = false
                             pendingOpenQuickAdd = false
+                            pendingOpenVoice = false
                         }
                     )
                 }
@@ -83,28 +86,39 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return
         val openFocus = intent.getBooleanExtra(FocusTimerService.EXTRA_OPEN_FOCUS, false)
         val openQuickAdd = intent.getBooleanExtra(EXTRA_OPEN_QUICK_ADD, false)
+        val openVoice = intent.getBooleanExtra(EXTRA_OPEN_VOICE_COMMAND, false)
         val taskId = intent.getStringExtra(FocusTimerService.EXTRA_TASK_ID)
         when {
             openFocus -> {
                 pendingTaskId = taskId
                 pendingOpenFocus = true
                 pendingOpenQuickAdd = false
+                pendingOpenVoice = false
+            }
+            openVoice -> {
+                pendingTaskId = null
+                pendingOpenFocus = false
+                pendingOpenQuickAdd = false
+                pendingOpenVoice = true
             }
             openQuickAdd -> {
                 pendingTaskId = null
                 pendingOpenFocus = false
                 pendingOpenQuickAdd = true
+                pendingOpenVoice = false
             }
             !taskId.isNullOrBlank() -> {
                 pendingTaskId = taskId
                 pendingOpenFocus = false
                 pendingOpenQuickAdd = false
+                pendingOpenVoice = false
             }
         }
     }
 
     companion object {
         const val EXTRA_OPEN_QUICK_ADD = "openQuickAdd"
+        const val EXTRA_OPEN_VOICE_COMMAND = "openVoiceCommand"
     }
 
     private fun askNotificationPermission() {

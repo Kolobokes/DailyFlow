@@ -16,27 +16,27 @@ data class QuickAddParseResult(
 object QuickAddParser {
 
     private val timeRegex = Regex(
-        pattern = """(?i)(?:^|\s)(?:в\s+|at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(?:в\s+|at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|$|[,;!?)])"""
     )
 
     private val durationHoursRegex = Regex(
-        pattern = """(?i)(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:ч|час(?:а|ов)?|h|hr|hrs|hour|hours)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:ч|час(?:а|ов)?|h|hr|hrs|hour|hours)(?=\s|$|[,;!?)])"""
     )
 
     private val durationMinutesRegex = Regex(
-        pattern = """(?i)(?:^|\s)(\d{1,3})\s*(?:м|мин|min|mins|minute|minutes)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(\d{1,3})\s*(?:м|мин|min|mins|minute|minutes)(?=\s|$|[,;!?)])"""
     )
 
     private val dayAfterTomorrowRegex = Regex(
-        pattern = """(?i)(?:^|\s)(послезавтра)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(послезавтра)(?=\s|$|[,;!?)])"""
     )
 
     private val tomorrowRegex = Regex(
-        pattern = """(?i)(?:^|\s)(завтра|tomorrow)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(завтра|tomorrow)(?=\s|$|[,;!?)])"""
     )
 
     private val todayRegex = Regex(
-        pattern = """(?i)(?:^|\s)(сегодня|today)(?=\s|$|[,;!?)])"""
+        pattern = """(?iu)(?:^|\s)(сегодня|today)(?=\s|$|[,;!?)])"""
     )
 
     fun parse(input: String, referenceDate: LocalDate = LocalDate.now()): QuickAddParseResult {

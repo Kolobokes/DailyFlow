@@ -41,6 +41,7 @@ import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.ChecklistItem
+import com.dailyflow.app.ui.components.VoiceInputButton
 import com.dailyflow.app.ui.viewmodel.NoteDetailViewModel
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.launch
@@ -419,6 +420,14 @@ fun NoteDetailScreen(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(stringResource(R.string.note_title)) },
+                trailingIcon = {
+                    VoiceInputButton(
+                        prompt = stringResource(R.string.voice_input_prompt_note),
+                        onResult = { spoken ->
+                            title = if (title.isBlank()) spoken else "$title $spoken"
+                        }
+                    )
+                },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -503,6 +512,15 @@ fun NoteDetailScreen(
                     value = content,
                     onValueChange = { content = it },
                     label = { Text(stringResource(R.string.note_content)) },
+                    trailingIcon = {
+                        VoiceInputButton(
+                            prompt = stringResource(R.string.voice_input_prompt_note),
+                            onResult = { spoken ->
+                                val next = if (content.text.isBlank()) spoken else "${content.text}\n$spoken"
+                                content = TextFieldValue(next, androidx.compose.ui.text.TextRange(next.length))
+                            }
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 200.dp),

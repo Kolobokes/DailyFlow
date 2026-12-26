@@ -89,6 +89,35 @@ class HomeViewModel @Inject constructor(
         focusTimerManager.togglePlayPause()
     }
 
+    fun startFocusImmediately(task: Task) {
+        val category = categories.value.find { it.id == task.categoryId }
+        focusTimerManager.prepareTask(task, category)
+        focusTimerManager.startOrResume()
+    }
+
+    fun rescheduleTaskToTomorrow(task: Task) {
+        viewModelScope.launch {
+            val baseStart = task.startDateTime ?: LocalDateTime.now().withMinute(0).withSecond(0).withNano(0)
+            val newStart = baseStart.plusDays(1)
+            val newEnd = task.endDateTime?.plusDays(1)
+            taskRepository.updateTask(
+                task.copy(
+                    startDateTime = newStart,
+                    endDateTime = newEnd,
+                    updatedAt = LocalDateTime.now()
+                )
+            )
+            refreshCalendarEvents()
+        }
+    }
+
+    fun restoreTask(previousTask: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(previousTask.copy(updatedAt = LocalDateTime.now()))
+            refreshCalendarEvents()
+        }
+    }
+
     fun quickAddTask(
         title: String,
         startDateTime: LocalDateTime,

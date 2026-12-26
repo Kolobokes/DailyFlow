@@ -60,6 +60,7 @@ import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
+import com.dailyflow.app.ui.components.VoiceCommandSheet
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.ui.viewmodel.HomeViewModel
@@ -67,6 +68,8 @@ import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
 import com.dailyflow.app.ui.viewmodel.RecurringActionType
 import com.dailyflow.app.util.HeroTaskInfo
 import com.dailyflow.app.util.ScheduleShiftHelper
+import com.dailyflow.app.util.VoiceCommand
+import com.dailyflow.app.util.VoiceCommandRouter
 import com.himanshoe.kalendar.Kalendar
 import com.himanshoe.kalendar.KalendarEvent
 import com.himanshoe.kalendar.KalendarEvents
@@ -97,10 +100,13 @@ fun HomeScreen(
     navController: NavController,
     viewModel: HomeViewModel = hiltViewModel(),
     openQuickAddOnStart: Boolean = false,
-    onQuickAddOpened: () -> Unit = {}
+    openVoiceOnStart: Boolean = false,
+    onQuickAddOpened: () -> Unit = {},
+    onVoiceOpened: () -> Unit = {}
 ) {
     val selectedDate by viewModel.selectedDate.collectAsState()
     val tasks by viewModel.tasksForSelectedDate.collectAsState()
+    val allActiveTasks by viewModel.allActiveTasks.collectAsState()
     val weekTaskDates by viewModel.weekTaskDates.collectAsState()
     val notes by viewModel.notesForSelectedDate.collectAsState()
     val overdueTasks by viewModel.overdueTasks.collectAsState()
@@ -130,6 +136,8 @@ fun HomeScreen(
     var showCalendar by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var showVoiceCommandSheet by remember { mutableStateOf(false) }
+    var pendingVoiceDisambiguation by remember { mutableStateOf<Pair<VoiceCommand, List<Task>>?>(null) }
     var quickAddInitialTime by remember { mutableStateOf(LocalTime.of(9, 0)) }
     var showRecurringActionDialog by remember { mutableStateOf(false) }
     var recurringDialogState by remember { mutableStateOf<RecurringActionDialogState?>(null) }
@@ -152,6 +160,13 @@ fun HomeScreen(
             quickAddInitialTime = nextSuggestedStartTime()
             showQuickAdd = true
             onQuickAddOpened()
+        }
+    }
+
+    LaunchedEffect(openVoiceOnStart) {
+        if (openVoiceOnStart) {
+            showVoiceCommandSheet = true
+            onVoiceOpened()
         }
     }
     val coroutineScope = rememberCoroutineScope()
@@ -210,6 +225,144 @@ fun HomeScreen(
         }
     }
 
+    fun applyVoiceTaskAction(command: VoiceCommand, task: Task) {
+        when (command) {
+            is VoiceCommand.CompleteTask -> {
+                viewModel.toggleTaskCompletion(task.id, true)
+                coroutineScope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.voice_cmd_completed, task.title),
+                        actionLabel = context.getString(R.string.voice_cmd_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.toggleTaskCompletion(task.id, false)
+                    }
+                }
+            }
+            is VoiceCommand.StartFocus -> {
+                viewModel.startFocusImmediately(task)
+                navController.navigate(Screen.Focus.createRoute(task.id))
+            }
+            is VoiceCommand.RescheduleTomorrow -> {
+                viewModel.rescheduleTaskToTomorrow(task)
+                coroutineScope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.voice_cmd_moved_tomorrow, task.title),
+                        actionLabel = context.getString(R.string.voice_cmd_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.restoreTask(task)
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun executeVoiceCommand(spokenText: String) {
+        showVoiceCommandSheet = false
+        val command = VoiceCommandRouter.parseCommand(spokenText, LocalDateTime.now())
+        val searchPoolToday = tasks
+        val searchPoolAll = allActiveTasks
+
+        when (command) {
+            is VoiceCommand.CompleteTask,
+            is VoiceCommand.RescheduleTomorrow -> {
+                val query = when (command) {
+                    is VoiceCommand.CompleteTask -> command.query
+                    is VoiceCommand.RescheduleTomorrow -> command.query
+                    else -> ""
+                }
+                val matches = VoiceCommandRouter.findMatchingTasks(query, searchPoolToday)
+                    .ifEmpty { VoiceCommandRouter.findMatchingTasks(query, searchPoolAll) }
+                when {
+                    matches.isEmpty() -> coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.voice_cmd_not_found, query))
+                    }
+                    matches.size == 1 -> applyVoiceTaskAction(command, matches.first())
+                    else -> pendingVoiceDisambiguation = command to matches
+                }
+            }
+            is VoiceCommand.StartFocus -> {
+                if (command.query.isBlank()) {
+                    val target = heroInfo?.task ?: tasks.firstOrNull { it.status == TaskStatus.PENDING }
+                    if (target != null) {
+                        applyVoiceTaskAction(command, target)
+                    } else {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.voice_cmd_nothing_to_shift))
+                        }
+                    }
+                } else {
+                    val matches = VoiceCommandRouter.findMatchingTasks(command.query, searchPoolToday)
+                        .ifEmpty { VoiceCommandRouter.findMatchingTasks(command.query, searchPoolAll) }
+                    when {
+                        matches.isEmpty() -> coroutineScope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.voice_cmd_not_found, command.query))
+                        }
+                        matches.size == 1 -> applyVoiceTaskAction(command, matches.first())
+                        else -> pendingVoiceDisambiguation = command to matches
+                    }
+                }
+            }
+            is VoiceCommand.ShiftSchedule -> {
+                val anchor = heroInfo?.task ?: tasks.firstOrNull { it.status == TaskStatus.PENDING && it.startDateTime != null }
+                if (anchor != null) {
+                    coroutineScope.launch {
+                        val count = viewModel.shiftScheduleFromTask(anchor.id, command.shiftMinutes.toLong())
+                        if (count > 0) {
+                            snackbarHostState.showSnackbar(context.getString(R.string.home_shift_done, count))
+                        }
+                    }
+                } else {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.voice_cmd_nothing_to_shift))
+                    }
+                }
+            }
+            is VoiceCommand.CreateNote -> {
+                viewModel.quickAddNote(
+                    title = command.parsedNote.title,
+                    content = if (command.parsedNote.content != command.parsedNote.title) command.parsedNote.content else "",
+                    categoryId = null,
+                    dateTime = selectedLocalDate.atStartOfDay(),
+                    isChecklist = command.isChecklist
+                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.voice_cmd_note_created, command.parsedNote.title)
+                    )
+                }
+            }
+            is VoiceCommand.CreateTask -> {
+                val parsed = command.parsedTask
+                val startDt = parsed.dateTime ?: LocalDateTime.of(selectedLocalDate, nextSuggestedStartTime())
+                val duration = (parsed.durationMinutes ?: 60).toLong()
+                val endDt = startDt.plusMinutes(duration)
+                val defaultCalId = calendarSyncSettings.defaultExportCalendarId?.takeIf { id ->
+                    writableCalendars.any { it.id == id }
+                }
+                viewModel.quickAddTask(
+                    title = parsed.title,
+                    startDateTime = startDt,
+                    endDateTime = endDt,
+                    categoryId = null,
+                    priority = parsed.priority,
+                    reminderEnabled = false,
+                    reminderMinutes = null,
+                    externalCalendarId = defaultCalId
+                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.voice_cmd_task_created, parsed.title)
+                    )
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -246,6 +399,10 @@ fun HomeScreen(
                 onTodayClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.selectToday()
+                },
+                onVoiceClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showVoiceCommandSheet = true
                 },
                 onToggleCalendar = { showCalendar = !showCalendar },
                 onExportPlan = {
@@ -581,6 +738,61 @@ fun HomeScreen(
         )
     }
 
+    if (showVoiceCommandSheet) {
+        VoiceCommandSheet(
+            onDismiss = { showVoiceCommandSheet = false },
+            onCommandSpoken = { spoken -> executeVoiceCommand(spoken) }
+        )
+    }
+
+    pendingVoiceDisambiguation?.let { (command, matches) ->
+        AlertDialog(
+            onDismissRequest = { pendingVoiceDisambiguation = null },
+            title = { Text(stringResource(R.string.voice_cmd_choose_task_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    matches.forEach { candidate ->
+                        val timeText = candidate.startDateTime?.format(DateTimeFormatter.ofPattern("HH:mm")).orEmpty()
+                        TextButton(
+                            onClick = {
+                                pendingVoiceDisambiguation = null
+                                applyVoiceTaskAction(command, candidate)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = candidate.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (timeText.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = timeText,
+                                        style = TabularTimeTextStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pendingVoiceDisambiguation = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedLocalDate
@@ -686,6 +898,7 @@ private fun DayHeaderBar(
     locale: Locale,
     onDateClick: () -> Unit,
     onTodayClick: () -> Unit,
+    onVoiceClick: () -> Unit,
     onToggleCalendar: () -> Unit,
     onExportPlan: () -> Unit
 ) {
@@ -771,6 +984,14 @@ private fun DayHeaderBar(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
+        }
+
+        IconButton(onClick = onVoiceClick) {
+            Icon(
+                imageVector = Icons.Default.Mic,
+                contentDescription = stringResource(R.string.voice_input_cd),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
 
         IconButton(onClick = onToggleCalendar) {

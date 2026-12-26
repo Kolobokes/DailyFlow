@@ -37,6 +37,7 @@ import com.dailyflow.app.data.model.RecurrenceFrequency
 import com.dailyflow.app.data.model.RecurrenceRule
 import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.ui.components.SpinnerTimePicker
+import com.dailyflow.app.ui.components.VoiceInputButton
 import com.dailyflow.app.ui.viewmodel.RecurrenceScopeDialogState
 import com.dailyflow.app.ui.viewmodel.TaskDetailViewModel
 import com.dailyflow.app.util.RecurrenceUtils
@@ -439,6 +440,14 @@ fun TaskDetailScreen(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.task_detail_label_name)) },
+                    trailingIcon = {
+                        VoiceInputButton(
+                            prompt = stringResource(R.string.voice_input_prompt_task),
+                            onResult = { spoken ->
+                                title = if (title.isBlank()) spoken else "$title $spoken"
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -447,6 +456,15 @@ fun TaskDetailScreen(
                     value = description ?: "",
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.task_detail_label_description)) },
+                    trailingIcon = {
+                        VoiceInputButton(
+                            prompt = stringResource(R.string.voice_input_prompt_note),
+                            onResult = { spoken ->
+                                val current = description.orEmpty()
+                                description = if (current.isBlank()) spoken else "$current $spoken"
+                            }
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp)

@@ -416,4 +416,31 @@
     <string name="task_calendar_label">Google Календарь</string>
     <string name="quick_add_calendar_none">Без календаря</string>
     <string name="calendar_all_day_label">Весь день</string>
+
+    <!-- Voice Input & Commands -->
+    <string name="voice_input_cd">Голосовой ввод</string>
+    <string name="voice_input_stop_cd">Остановить запись</string>
+    <string name="voice_input_prompt_task">Продиктуйте задачу или команду, напр. «Купить молоко завтра в 10 утра»</string>
+    <string name="voice_input_prompt_note">Продиктуйте заметку</string>
+    <string name="voice_input_listening">Слушаю…</string>
+    <string name="voice_input_permission_denied">Для голосового ввода нужен доступ к микрофону</string>
+    <string name="voice_input_unavailable">Распознавание речи недоступно на этом устройстве</string>
+    <string name="voice_input_no_match">Не удалось распознать речь, попробуйте ещё раз</string>
+    <string name="voice_cmd_sheet_title">Голосовые команды</string>
+    <string name="voice_cmd_sheet_hint">Нажмите на микрофон и произнесите команду</string>
+    <string name="voice_cmd_examples_title">Примеры команд:</string>
+    <string name="voice_cmd_example_create">«Создай задачу купить молоко завтра в 10 утра»</string>
+    <string name="voice_cmd_example_complete">«Выполни задачу пробежка»</string>
+    <string name="voice_cmd_example_focus">«Запусти фокус на дизайн»</string>
+    <string name="voice_cmd_example_shift">«Сдвинь расписание на 15 минут»</string>
+    <string name="voice_cmd_example_tomorrow">«Перенеси созвон на завтра»</string>
+    <string name="voice_cmd_completed">Выполнено: %s</string>
+    <string name="voice_cmd_moved_tomorrow">Перенесено на завтра: %s</string>
+    <string name="voice_cmd_focus_started">Запуск фокуса: %s</string>
+    <string name="voice_cmd_task_created">Создана задача: %s</string>
+    <string name="voice_cmd_note_created">Создана заметка: %s</string>
+    <string name="voice_cmd_not_found">Не найдена задача «%s»</string>
+    <string name="voice_cmd_nothing_to_shift">Нет активной задачи для сдвига</string>
+    <string name="voice_cmd_undo">Отменить</string>
+    <string name="voice_cmd_choose_task_title">Какую задачу вы имели в виду?</string>
 </resources>
