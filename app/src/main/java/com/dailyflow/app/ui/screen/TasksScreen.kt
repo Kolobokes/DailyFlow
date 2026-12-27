@@ -129,8 +129,14 @@ fun TasksScreen(
 
     val quickChips = listOf(
         QuickFilterChipData(
+            key = "all",
+            label = stringResource(R.string.filter_all),
+            selected = statusFilter == TasksViewModel.StatusFilter.ALL,
+            onClick = { viewModel.setStatusFilter(TasksViewModel.StatusFilter.ALL) }
+        ),
+        QuickFilterChipData(
             key = "active",
-            label = stringResource(R.string.task_detail_status_chip_pending),
+            label = stringResource(R.string.filter_active),
             selected = statusFilter == TasksViewModel.StatusFilter.ACTIVE,
             onClick = { viewModel.toggleStatusFilter(TasksViewModel.StatusFilter.ACTIVE) }
         ),
@@ -145,19 +151,16 @@ fun TasksScreen(
             label = stringResource(R.string.filter_completed),
             selected = statusFilter == TasksViewModel.StatusFilter.COMPLETED,
             onClick = { viewModel.toggleStatusFilter(TasksViewModel.StatusFilter.COMPLETED) }
+        ),
+        QuickFilterChipData(
+            key = "cancelled",
+            label = stringResource(R.string.filter_cancelled),
+            selected = statusFilter == TasksViewModel.StatusFilter.CANCELLED,
+            onClick = { viewModel.toggleStatusFilter(TasksViewModel.StatusFilter.CANCELLED) }
         )
     )
 
     val activePills = buildList {
-        if (statusFilter == TasksViewModel.StatusFilter.CANCELLED) {
-            add(
-                ActiveFilterPillData(
-                    key = "status_cancelled",
-                    label = stringResource(R.string.filter_cancelled),
-                    onRemove = { viewModel.setStatusFilter(TasksViewModel.StatusFilter.ALL) }
-                )
-            )
-        }
         if (datePreset != TaskDatePreset.ALL) {
             val dateLabel = when (datePreset) {
                 TaskDatePreset.TODAY -> stringResource(R.string.quick_add_today)
@@ -400,7 +403,7 @@ fun TasksScreen(
                 ) {
                     listOf(
                         TasksViewModel.StatusFilter.ALL to stringResource(R.string.filter_all),
-                        TasksViewModel.StatusFilter.ACTIVE to stringResource(R.string.task_detail_status_chip_pending),
+                        TasksViewModel.StatusFilter.ACTIVE to stringResource(R.string.filter_active),
                         TasksViewModel.StatusFilter.OVERDUE to stringResource(R.string.filter_overdue),
                         TasksViewModel.StatusFilter.COMPLETED to stringResource(R.string.filter_completed),
                         TasksViewModel.StatusFilter.CANCELLED to stringResource(R.string.filter_cancelled)

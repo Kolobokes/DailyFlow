@@ -615,6 +615,7 @@
     <string name="task_detail_postpone_tomorrow">Tomorrow</string>
     <string name="task_detail_postponed_tomorrow_toast">Task moved to tomorrow</string>
     <string name="task_detail_status_chip_pending">Active</string>
+    <string name="filter_active">Active</string>
     <string name="task_detail_status_chip_completed">Done</string>
     <string name="task_detail_status_chip_cancelled">Cancelled</string>
     <string name="overdue_screen_title">Overdue tasks</string>

@@ -610,7 +610,8 @@
     <string name="task_postponed_today_snackbar">Перенесено на сегодня: %s</string>
     <string name="task_detail_postpone_tomorrow">На завтра</string>
     <string name="task_detail_postponed_tomorrow_toast">Задача перенесена на завтра</string>
-    <string name="task_detail_status_chip_pending">В работе</string>
+    <string name="task_detail_status_chip_pending">Активна</string>
+    <string name="filter_active">Активные</string>
     <string name="task_detail_status_chip_completed">Выполнено</string>
     <string name="task_detail_status_chip_cancelled">Отменено</string>
     <string name="overdue_screen_title">Просроченные дела</string>

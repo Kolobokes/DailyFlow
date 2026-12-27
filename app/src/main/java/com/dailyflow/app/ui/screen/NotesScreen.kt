@@ -102,22 +102,20 @@ fun NotesScreen(navController: NavController) {
             selected = pinnedOnly,
             icon = Icons.Default.PushPin,
             onClick = { viewModel.togglePinnedOnly() }
-        ),
-        QuickFilterChipData(
-            key = "checklists",
-            label = stringResource(R.string.filters_note_type_checklists),
-            selected = noteTypeFilter == NoteTypeFilter.CHECKLISTS,
-            icon = Icons.Default.Checklist,
-            onClick = { viewModel.toggleChecklistsQuickFilter() }
         )
     )
 
     val activePills = buildList {
-        if (noteTypeFilter == NoteTypeFilter.TEXT_ONLY) {
+        if (noteTypeFilter != NoteTypeFilter.ALL) {
+            val typeLabel = if (noteTypeFilter == NoteTypeFilter.CHECKLISTS) {
+                stringResource(R.string.filters_note_type_checklists)
+            } else {
+                stringResource(R.string.filters_note_type_text)
+            }
             add(
                 ActiveFilterPillData(
-                    key = "type_text",
-                    label = stringResource(R.string.filters_note_type_text),
+                    key = "note_type_${noteTypeFilter.name}",
+                    label = typeLabel,
                     onRemove = { viewModel.setNoteTypeFilter(NoteTypeFilter.ALL) }
                 )
             )
