@@ -122,25 +122,6 @@ fun NotesScreen(navController: NavController) {
                 )
             )
         }
-        selectedCategoryId?.let { catId ->
-            val cat = categories.find { it.id == catId }
-            if (cat != null) {
-                val catContent = CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
-                val catContainer = CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
-                add(
-                    ActiveFilterPillData(
-                        key = "note_cat_${cat.id}",
-                        label = cat.name,
-                        containerColor = catContainer,
-                        contentColor = catContent,
-                        leadingContent = {
-                            CategoryIcon(iconKey = cat.icon, tint = catContent, size = 14.dp)
-                        },
-                        onRemove = { viewModel.clearCategory() }
-                    )
-                )
-            }
-        }
         if (!selectedTag.isNullOrBlank()) {
             add(
                 ActiveFilterPillData(
@@ -242,6 +223,67 @@ fun NotesScreen(navController: NavController) {
                 activePills = activePills,
                 contentPadding = PaddingValues(horizontal = 16.dp)
             )
+
+            // Quick 1-tap Category Notebooks strip (always visible without opening filters)
+            if (categories.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item(key = "quick_cat_all") {
+                        FilterChip(
+                            modifier = Modifier.height(34.dp),
+                            selected = selectedCategoryId == null,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.clearCategory()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
+                        )
+                    }
+                    items(categories, key = { "quick_cat_${it.id}" }) { category ->
+                        val count = categoryNoteCounts[category.id] ?: 0
+                        val catContent = remember(category.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContentColor(category.color, darkTheme)
+                        }
+                        val catContainer = remember(category.color, darkTheme) {
+                            CategoryColorPalette.adaptiveContainerColor(category.color, darkTheme)
+                        }
+                        FilterChip(
+                            modifier = Modifier.height(34.dp),
+                            selected = selectedCategoryId == category.id,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectCategory(category.id)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                CategoryIcon(
+                                    iconKey = category.icon,
+                                    tint = catContent,
+                                    size = 15.dp
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = if (count > 0) "${category.name} · $count" else category.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = catContainer,
+                                selectedLabelColor = catContent
+                            )
+                        )
+                    }
+                }
+            }
 
             if (filteredNotes.isEmpty()) {
                 Box(
