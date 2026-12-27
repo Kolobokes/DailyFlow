@@ -9,6 +9,7 @@ import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
 import com.dailyflow.app.util.TagParser
+import com.dailyflow.app.util.TaskPostponeHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -142,6 +143,18 @@ class TasksViewModel @Inject constructor(
         viewModelScope.launch {
             val status = if (isCompleted) TaskStatus.COMPLETED else TaskStatus.PENDING
             taskRepository.updateTaskStatus(taskId, status)
+        }
+    }
+
+    fun rescheduleTaskToTomorrow(task: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(TaskPostponeHelper.moveToTomorrow(task))
+        }
+    }
+
+    fun restoreTask(previousTask: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(previousTask.copy(updatedAt = java.time.LocalDateTime.now()))
         }
     }
 

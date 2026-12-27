@@ -64,6 +64,7 @@ fun TasksScreen(
     val datePickerState = rememberDatePickerState()
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val currentLocale = remember(context) { 
         val appLocales = AppCompatDelegate.getApplicationLocales()
@@ -101,6 +102,7 @@ fun TasksScreen(
 
     Scaffold(
         containerColor = scaffoldBg,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.all_tasks)) },
@@ -271,7 +273,7 @@ fun TasksScreen(
                                 )
                             }
                         }
-                        items(tasks) { task ->
+                        items(tasks, key = { it.id }) { task ->
                             SwipeableTaskCard(
                                 task = task,
                                 category = categories.find { cat -> cat.id == task.categoryId },
@@ -279,7 +281,21 @@ fun TasksScreen(
                                 onToggle = { isCompleted -> viewModel.toggleTaskCompletion(task.id, isCompleted) },
                                 onDelete = { viewModel.deleteTask(task.id) },
                                 onCancel = { viewModel.cancelTask(task.id) },
-                                onFocusClick = { navController.navigate(Screen.Focus.createRoute(task.id)) }
+                                onFocusClick = { navController.navigate(Screen.Focus.createRoute(task.id)) },
+                                onPostponeTomorrow = {
+                                    viewModel.rescheduleTaskToTomorrow(task)
+                                    coroutineScope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = context.getString(R.string.task_postponed_tomorrow_snackbar, task.title),
+                                            actionLabel = context.getString(R.string.voice_cmd_undo),
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.restoreTask(task)
+                                        }
+                                    }
+                                }
                             )
                         }
                     }

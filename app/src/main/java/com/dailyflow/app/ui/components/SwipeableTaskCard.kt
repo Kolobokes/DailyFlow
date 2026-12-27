@@ -1,13 +1,10 @@
 package com.dailyflow.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,9 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -47,19 +42,28 @@ fun SwipeableTaskCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     onFocusClick: (() -> Unit)? = null,
+    onPostponeTomorrow: (() -> Unit)? = null,
+    onPostponeToday: (() -> Unit)? = null,
     isTimelineCompact: Boolean = false
 ) {
     val haptics = LocalHapticFeedback.current
 
-    key("${task.id}_${task.status}") {
+    key("${task.id}_${task.status}_${task.startDateTime}") {
+        val isPending = task.status == TaskStatus.PENDING
         val isCompleted = task.status == TaskStatus.COMPLETED
+        val isCancelled = task.status == TaskStatus.CANCELLED
+        val canSwipeLeftTomorrow = isPending && onPostponeTomorrow != null
+
         val dismissState = rememberSwipeToDismissBoxState(
             confirmValueChange = { value ->
                 when (value) {
                     SwipeToDismissBoxValue.StartToEnd -> {
-                        if (!isCompleted) {
+                        if (isPending) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle(true)
+                        } else if (isCancelled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggle(false)
                         }
                         false
                     }
@@ -67,25 +71,36 @@ fun SwipeableTaskCard(
                         if (isCompleted) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle(false)
+                        } else if (canSwipeLeftTomorrow) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onPostponeTomorrow?.invoke()
                         }
                         false
                     }
                     SwipeToDismissBoxValue.Settled -> false
                 }
             },
-            positionalThreshold = { totalDistance -> totalDistance * 0.3f }
+            positionalThreshold = { totalDistance -> totalDistance * 0.28f }
         )
 
         SwipeToDismissBox(
             state = dismissState,
             modifier = modifier.clip(RoundedCornerShape(18.dp)),
-            enableDismissFromStartToEnd = !isCompleted,
-            enableDismissFromEndToStart = isCompleted,
+            enableDismissFromStartToEnd = isPending || isCancelled,
+            enableDismissFromEndToStart = isCompleted || canSwipeLeftTomorrow,
             backgroundContent = {
                 val direction = dismissState.dismissDirection
                 val targetColor = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> CompletedColor.copy(alpha = 0.85f)
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+                    SwipeToDismissBoxValue.StartToEnd -> if (isCancelled) {
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+                    } else {
+                        CompletedColor.copy(alpha = 0.88f)
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> if (isCompleted) {
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+                    }
                     SwipeToDismissBoxValue.Settled -> Color.Transparent
                 }
                 val bgColor by animateColorAsState(targetValue = targetColor, label = "swipe_bg")
@@ -94,15 +109,31 @@ fun SwipeableTaskCard(
                 } else {
                     Alignment.CenterStart
                 }
-                val icon = if (direction == SwipeToDismissBoxValue.EndToStart) {
-                    Icons.AutoMirrored.Filled.Undo
-                } else {
-                    Icons.Default.Check
+                val icon = when (direction) {
+                    SwipeToDismissBoxValue.EndToStart -> if (isCompleted) {
+                        Icons.AutoMirrored.Filled.Undo
+                    } else {
+                        Icons.Default.EventRepeat
+                    }
+                    SwipeToDismissBoxValue.StartToEnd -> if (isCancelled) {
+                        Icons.AutoMirrored.Filled.Undo
+                    } else {
+                        Icons.Default.Check
+                    }
+                    SwipeToDismissBoxValue.Settled -> Icons.Default.Check
                 }
-                val label = if (direction == SwipeToDismissBoxValue.EndToStart) {
-                    stringResource(R.string.task_status_pending)
-                } else {
-                    stringResource(R.string.task_status_completed)
+                val label = when (direction) {
+                    SwipeToDismissBoxValue.EndToStart -> if (isCompleted) {
+                        stringResource(R.string.task_return_to_pending)
+                    } else {
+                        stringResource(R.string.task_action_tomorrow)
+                    }
+                    SwipeToDismissBoxValue.StartToEnd -> if (isCancelled) {
+                        stringResource(R.string.task_return_to_pending)
+                    } else {
+                        stringResource(R.string.task_status_completed)
+                    }
+                    SwipeToDismissBoxValue.Settled -> ""
                 }
 
                 Box(
@@ -121,6 +152,7 @@ fun SwipeableTaskCard(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
                                 color = Color.White
                             )
                         }
@@ -136,6 +168,8 @@ fun SwipeableTaskCard(
                     onDelete = onDelete,
                     onCancel = onCancel,
                     onFocusClick = onFocusClick,
+                    onPostponeTomorrow = onPostponeTomorrow,
+                    onPostponeToday = onPostponeToday,
                     isTimelineCompact = isTimelineCompact,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -144,6 +178,7 @@ fun SwipeableTaskCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TaskCard(
     task: Task,
@@ -154,12 +189,15 @@ fun TaskCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     onFocusClick: (() -> Unit)? = null,
+    onPostponeTomorrow: (() -> Unit)? = null,
+    onPostponeToday: (() -> Unit)? = null,
     isTimelineCompact: Boolean = false
 ) {
     val haptics = LocalHapticFeedback.current
+    val isPending = task.status == TaskStatus.PENDING
     val isCompleted = task.status == TaskStatus.COMPLETED
     val isCancelled = task.status == TaskStatus.CANCELLED
-    val isOverdue = task.endDateTime?.isBefore(LocalDateTime.now()) == true && task.status == TaskStatus.PENDING
+    val isOverdue = task.endDateTime?.isBefore(LocalDateTime.now()) == true && isPending
 
     val dark = isAppInDarkTheme()
     val parsedCategoryColor = remember(category?.color) {
@@ -183,18 +221,9 @@ fun TaskCard(
 
     val borderColor = when {
         isOverdue -> OverdueColor.copy(alpha = 0.45f)
-        task.status == TaskStatus.PENDING -> accentColor.copy(alpha = 0.25f)
+        isPending -> accentColor.copy(alpha = 0.25f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     }
-
-    val checkScale by animateFloatAsState(
-        targetValue = if (isCompleted) 1.06f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "check_scale"
-    )
 
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val timeText = remember(task.startDateTime, task.endDateTime) {
@@ -205,21 +234,29 @@ fun TaskCard(
         }
     }
 
+    var showMenu by remember { mutableStateOf(false) }
+
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() },
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showMenu = true
+                }
+            ),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
-        tonalElevation = if (task.status == TaskStatus.PENDING) 1.dp else 0.dp
+        tonalElevation = if (isPending) 1.dp else 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
                     start = 10.dp,
-                    end = 6.dp,
+                    end = 4.dp,
                     top = if (isTimelineCompact) 6.dp else 10.dp,
                     bottom = if (isTimelineCompact) 6.dp else 10.dp
                 ),
@@ -236,7 +273,7 @@ fun TaskCard(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // Main content
+            // Main content (gains ~66dp horizontal room after removing inline play & checkbox)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(if (isTimelineCompact) 2.dp else 4.dp)
@@ -245,13 +282,31 @@ fun TaskCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (task.priority == Priority.HIGH && task.status == TaskStatus.PENDING) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(HighPriorityColor)
-                        )
+                    when {
+                        isCompleted -> {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = stringResource(R.string.task_status_completed),
+                                tint = CompletedColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        isCancelled -> {
+                            Icon(
+                                imageVector = Icons.Default.Cancel,
+                                contentDescription = stringResource(R.string.task_status_cancelled),
+                                tint = CancelledColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        task.priority == Priority.HIGH -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(HighPriorityColor)
+                            )
+                        }
                     }
                     Text(
                         text = task.title,
@@ -400,58 +455,11 @@ fun TaskCard(
                 }
             }
 
-            // Optional Focus quick-launch button for active/pending tasks
-            if (onFocusClick != null && task.status == TaskStatus.PENDING && !isTimelineCompact) {
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onFocusClick()
-                    },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = stringResource(R.string.home_focus_action),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Spring-animated completion checkbox
-            Box(
-                modifier = Modifier
-                    .scale(checkScale)
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isCompleted) CompletedColor else Color.Transparent)
-                    .border(
-                        width = 2.dp,
-                        color = if (isCompleted) CompletedColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(9.dp)
-                    )
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggle(!isCompleted)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isCompleted) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            // Overflow actions menu
-            var showMenu by remember { mutableStateOf(false) }
+            // Single clean overflow entry point (long-press also opens actions)
             Box {
                 IconButton(
                     onClick = { showMenu = true },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
@@ -464,7 +472,7 @@ fun TaskCard(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false }
                 ) {
-                    if (onFocusClick != null && task.status == TaskStatus.PENDING) {
+                    if (onFocusClick != null && isPending) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.home_focus_action)) },
                             onClick = {
@@ -474,32 +482,54 @@ fun TaskCard(
                             leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
                         )
                     }
+                    if (onPostponeToday != null && isPending) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.task_action_today)) },
+                            onClick = {
+                                showMenu = false
+                                onPostponeToday()
+                            },
+                            leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) }
+                        )
+                    }
+                    if (onPostponeTomorrow != null && isPending) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.task_action_tomorrow)) },
+                            onClick = {
+                                showMenu = false
+                                onPostponeTomorrow()
+                            },
+                            leadingIcon = { Icon(Icons.Default.EventRepeat, contentDescription = null) }
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
-                                if (isCompleted) stringResource(R.string.task_return_to_pending)
+                                if (isCompleted || isCancelled) stringResource(R.string.task_return_to_pending)
                                 else stringResource(R.string.task_mark_done)
                             )
                         },
                         onClick = {
-                            onToggle(!isCompleted)
+                            onToggle(!isCompleted && !isCancelled)
                             showMenu = false
                         },
                         leadingIcon = {
                             Icon(
-                                if (isCompleted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
+                                if (isCompleted || isCancelled) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
                                 contentDescription = null
                             )
                         }
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cancel)) },
-                        onClick = {
-                            onCancel()
-                            showMenu = false
-                        },
-                        leadingIcon = { Icon(Icons.Default.Cancel, contentDescription = null) }
-                    )
+                    if (!isCancelled) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cancel)) },
+                            onClick = {
+                                onCancel()
+                                showMenu = false
+                            },
+                            leadingIcon = { Icon(Icons.Default.Cancel, contentDescription = null) }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete)) },
                         onClick = {
@@ -513,5 +543,3 @@ fun TaskCard(
         }
     }
 }
-
-

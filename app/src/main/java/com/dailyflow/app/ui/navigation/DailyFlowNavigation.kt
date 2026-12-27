@@ -175,7 +175,7 @@ fun DailyFlowNavigation(
                 CategoryManagementScreen(navController = navController)
             }
             composable(Screen.OverdueTasks.route) {
-                OverdueTasksScreen(navController = navController)
+                OverdueScreen(navController = navController)
             }
             composable(Screen.NotificationSettings.route) {
                 NotificationSettingsScreen(navController = navController)

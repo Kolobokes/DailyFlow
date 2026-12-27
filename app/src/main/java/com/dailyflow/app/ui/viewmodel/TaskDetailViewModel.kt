@@ -22,6 +22,7 @@ import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.util.FileStorageManager
 import com.dailyflow.app.util.SubtasksHelper
 import com.dailyflow.app.util.TagParser
+import com.dailyflow.app.util.TaskPostponeHelper
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -292,6 +293,33 @@ class TaskDetailViewModel @Inject constructor(
     suspend fun exportCurrentTask(): String? {
         val id = taskId ?: return null
         return exportManager.exportTask(id)
+    }
+
+    fun setTaskStatus(newStatus: TaskStatus) {
+        val currentTask = _uiState.value.task ?: return
+        if (currentTask.status == newStatus) return
+        viewModelScope.launch {
+            taskRepository.updateTaskStatus(currentTask.id, newStatus)
+            _uiState.value = _uiState.value.copy(
+                task = currentTask.copy(status = newStatus, updatedAt = LocalDateTime.now())
+            )
+        }
+    }
+
+    fun postponeCurrentTaskToTomorrow(
+        onPostponed: (LocalDateTime, LocalDateTime) -> Unit
+    ) {
+        val currentTask = _uiState.value.task ?: return
+        viewModelScope.launch {
+            val updated = TaskPostponeHelper.moveToTomorrow(currentTask)
+            taskRepository.updateTask(updated)
+            _uiState.value = _uiState.value.copy(task = updated)
+            val newStart = updated.startDateTime
+            val newEnd = updated.endDateTime
+            if (newStart != null && newEnd != null) {
+                onPostponed(newStart, newEnd)
+            }
+        }
     }
 
     fun cycleTaskStatus() {

@@ -602,4 +602,19 @@
     <string name="note_format_bullet">Список</string>
     <string name="note_format_timestamp">Вставить время</string>
     <string name="note_format_divider">Разделитель</string>
+
+    <!-- Stage P1: Task Postpone, Clean Swipeable Cards & Task Status Controls -->
+    <string name="task_action_tomorrow">На завтра</string>
+    <string name="task_action_today">На сегодня</string>
+    <string name="task_postponed_tomorrow_snackbar">Перенесено на завтра: %s</string>
+    <string name="task_postponed_today_snackbar">Перенесено на сегодня: %s</string>
+    <string name="task_detail_postpone_tomorrow">На завтра</string>
+    <string name="task_detail_postponed_tomorrow_toast">Задача перенесена на завтра</string>
+    <string name="task_detail_status_chip_pending">В работе</string>
+    <string name="task_detail_status_chip_completed">Выполнено</string>
+    <string name="task_detail_status_chip_cancelled">Отменено</string>
+    <string name="overdue_screen_title">Просроченные дела</string>
+    <string name="overdue_screen_empty">Нет просроченных задач</string>
+    <string name="overdue_move_all_today">Все на сегодня</string>
+    <string name="overdue_moved_all_today_snackbar">Перенесено на сегодня: %d</string>
 </resources>

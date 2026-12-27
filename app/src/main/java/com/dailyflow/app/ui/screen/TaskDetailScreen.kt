@@ -430,6 +430,25 @@ fun TaskDetailScreen(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
+                                if (task.status == TaskStatus.PENDING) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.task_action_tomorrow)) },
+                                        leadingIcon = { Icon(Icons.Default.EventRepeat, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.postponeCurrentTaskToTomorrow { newStart, newEnd ->
+                                                startDateTime = newStart
+                                                endDateTime = newEnd
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.task_detail_postponed_tomorrow_toast),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.task_detail_share)) },
                                     leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
@@ -553,31 +572,95 @@ fun TaskDetailScreen(
                 SectionCard {
                     if (!uiState.isNewTask && uiState.task != null) {
                         val task = uiState.task!!
-                        val (statusColor, statusIcon, statusLabel) = when (task.status) {
-                            TaskStatus.COMPLETED -> Triple(CompletedColor, Icons.Default.CheckCircle, stringResource(R.string.task_detail_status_completed))
-                            TaskStatus.CANCELLED -> Triple(OverdueColor, Icons.Default.Cancel, stringResource(R.string.task_detail_status_cancelled))
-                            TaskStatus.PENDING -> Triple(MaterialTheme.colorScheme.primary, Icons.Default.Schedule, stringResource(R.string.task_detail_status_pending))
-                        }
-                        Surface(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.cycleTaskStatus()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = statusColor.copy(alpha = 0.14f)
+                        // Explicit 1-tap Status Switcher (Active / Done / Cancelled)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            listOf(
+                                Triple(TaskStatus.PENDING, Icons.Default.Schedule, stringResource(R.string.task_detail_status_chip_pending)),
+                                Triple(TaskStatus.COMPLETED, Icons.Default.CheckCircle, stringResource(R.string.task_detail_status_chip_completed)),
+                                Triple(TaskStatus.CANCELLED, Icons.Default.Cancel, stringResource(R.string.task_detail_status_chip_cancelled))
+                            ).forEach { (statusOption, statusIcon, statusLabel) ->
+                                val isSelected = task.status == statusOption
+                                val statusAccent = when (statusOption) {
+                                    TaskStatus.COMPLETED -> CompletedColor
+                                    TaskStatus.CANCELLED -> OverdueColor
+                                    TaskStatus.PENDING -> MaterialTheme.colorScheme.primary
+                                }
+                                Surface(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.setTaskStatus(statusOption)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) statusAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = if (isSelected) BorderStroke(1.2.dp, statusAccent.copy(alpha = 0.55f)) else null,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = statusIcon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) statusAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = statusLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) statusAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (task.status == TaskStatus.PENDING) {
+                            Surface(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.postponeCurrentTaskToTomorrow { newStart, newEnd ->
+                                        startDateTime = newStart
+                                        endDateTime = newEnd
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.task_detail_postponed_tomorrow_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = statusColor
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EventRepeat,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.task_action_tomorrow),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
                     }

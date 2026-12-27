@@ -606,4 +606,19 @@
     <string name="note_format_bullet">Bullet list</string>
     <string name="note_format_timestamp">Insert time</string>
     <string name="note_format_divider">Divider</string>
+
+    <!-- Stage P1: Task Postpone, Clean Swipeable Cards & Task Status Controls -->
+    <string name="task_action_tomorrow">To tomorrow</string>
+    <string name="task_action_today">To today</string>
+    <string name="task_postponed_tomorrow_snackbar">Moved to tomorrow: %s</string>
+    <string name="task_postponed_today_snackbar">Moved to today: %s</string>
+    <string name="task_detail_postpone_tomorrow">Tomorrow</string>
+    <string name="task_detail_postponed_tomorrow_toast">Task moved to tomorrow</string>
+    <string name="task_detail_status_chip_pending">Active</string>
+    <string name="task_detail_status_chip_completed">Done</string>
+    <string name="task_detail_status_chip_cancelled">Cancelled</string>
+    <string name="overdue_screen_title">Overdue tasks</string>
+    <string name="overdue_screen_empty">No overdue tasks</string>
+    <string name="overdue_move_all_today">All to today</string>
+    <string name="overdue_moved_all_today_snackbar">Moved %d task(s) to today</string>
 </resources>

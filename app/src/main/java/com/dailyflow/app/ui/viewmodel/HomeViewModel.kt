@@ -25,6 +25,7 @@ import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.TagParser
+import com.dailyflow.app.util.TaskPostponeHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -99,16 +100,8 @@ class HomeViewModel @Inject constructor(
 
     fun rescheduleTaskToTomorrow(task: Task) {
         viewModelScope.launch {
-            val baseStart = task.startDateTime ?: LocalDateTime.now().withMinute(0).withSecond(0).withNano(0)
-            val newStart = baseStart.plusDays(1)
-            val newEnd = task.endDateTime?.plusDays(1)
-            taskRepository.updateTask(
-                task.copy(
-                    startDateTime = newStart,
-                    endDateTime = newEnd,
-                    updatedAt = LocalDateTime.now()
-                )
-            )
+            val moved = TaskPostponeHelper.moveToTomorrow(task)
+            taskRepository.updateTask(moved)
             refreshCalendarEvents()
         }
     }

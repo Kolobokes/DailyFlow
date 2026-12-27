@@ -8,6 +8,7 @@ import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.TaskPostponeHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,51 @@ class OverdueViewModel @Inject constructor(
     fun completeTask(taskId: String) {
         viewModelScope.launch {
             taskRepository.updateTaskStatus(taskId, TaskStatus.COMPLETED)
+        }
+    }
+
+    fun toggleTaskCompletion(taskId: String, isCompleted: Boolean) {
+        viewModelScope.launch {
+            val status = if (isCompleted) TaskStatus.COMPLETED else TaskStatus.PENDING
+            taskRepository.updateTaskStatus(taskId, status)
+        }
+    }
+
+    fun moveTaskToToday(task: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(TaskPostponeHelper.moveToToday(task))
+        }
+    }
+
+    fun moveTaskToTomorrow(task: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(TaskPostponeHelper.moveToTomorrow(task))
+        }
+    }
+
+    fun restoreTask(previousTask: Task) {
+        viewModelScope.launch {
+            taskRepository.updateTask(previousTask.copy(updatedAt = java.time.LocalDateTime.now()))
+        }
+    }
+
+    fun moveAllOverdueToToday(onMoved: (List<Task>) -> Unit) {
+        val snapshot = overdueTasks.value.toList()
+        if (snapshot.isEmpty()) return
+        viewModelScope.launch {
+            snapshot.forEach { task ->
+                taskRepository.updateTask(TaskPostponeHelper.moveToToday(task))
+            }
+            onMoved(snapshot)
+        }
+    }
+
+    fun restoreTasks(previousTasks: List<Task>) {
+        viewModelScope.launch {
+            val now = java.time.LocalDateTime.now()
+            previousTasks.forEach { task ->
+                taskRepository.updateTask(task.copy(updatedAt = now))
+            }
         }
     }
 

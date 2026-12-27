@@ -254,6 +254,22 @@ fun HomeScreen(
         }
     }
 
+    fun postponeTaskToTomorrowWithUndo(task: Task) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        viewModel.rescheduleTaskToTomorrow(task)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = context.getString(R.string.task_postponed_tomorrow_snackbar, task.title),
+                actionLabel = context.getString(R.string.voice_cmd_undo),
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreTask(task)
+            }
+        }
+    }
+
     fun applyVoiceTaskAction(command: VoiceCommand, task: Task) {
         when (command) {
             is VoiceCommand.CompleteTask -> {
@@ -676,6 +692,9 @@ fun HomeScreen(
                             }
                         }
                     },
+                    onPostponeTomorrow = {
+                        postponeTaskToTomorrowWithUndo(heroInfo.task)
+                    },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             } else if (activeTaskCount > 0) {
@@ -816,6 +835,9 @@ fun HomeScreen(
                     onCancel = { task -> viewModel.cancelTask(task.id) },
                     onFocusClick = { task ->
                         navController.navigate(Screen.Focus.createRoute(task.id))
+                    },
+                    onPostponeTomorrow = { task ->
+                        postponeTaskToTomorrowWithUndo(task)
                     },
                     onAddTask = { hour ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1400,6 +1422,7 @@ private fun HeroNowCard(
     onCardClick: () -> Unit,
     onFocusClick: () -> Unit,
     onShift15Min: () -> Unit,
+    onPostponeTomorrow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
@@ -1511,11 +1534,25 @@ private fun HeroNowCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onPostponeTomorrow,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EventRepeat,
+                            contentDescription = stringResource(R.string.task_action_tomorrow),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = onShift15Min,
                         shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                         modifier = Modifier.height(34.dp)
                     ) {
@@ -1534,7 +1571,7 @@ private fun HeroNowCard(
                     Button(
                         onClick = onFocusClick,
                         shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(34.dp)
                     ) {
                         Icon(
@@ -1619,6 +1656,7 @@ private fun VerticalTimeline(
     onDelete: (Task) -> Unit,
     onCancel: (Task) -> Unit,
     onFocusClick: (Task) -> Unit,
+    onPostponeTomorrow: (Task) -> Unit,
     onAddTask: (Int) -> Unit
 ) {
     val hourHeight = 72.dp
@@ -1822,6 +1860,7 @@ private fun VerticalTimeline(
                                     onDelete = { onDelete(entry.task) },
                                     onCancel = { onCancel(entry.task) },
                                     onFocusClick = { onFocusClick(entry.task) },
+                                    onPostponeTomorrow = { onPostponeTomorrow(entry.task) },
                                     isTimelineCompact = durationMinutes <= 40 || slotted.parallelCount > 1,
                                     modifier = Modifier.fillMaxSize()
                                 )
