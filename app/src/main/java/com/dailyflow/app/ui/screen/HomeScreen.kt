@@ -65,8 +65,6 @@ import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.CompactFilterBar
 import com.dailyflow.app.ui.components.FilterSheetSection
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
-import com.dailyflow.app.ui.components.ModernPopupMenu
-import com.dailyflow.app.ui.components.ModernPopupMenuItem
 import com.dailyflow.app.ui.components.MonthCalendarView
 import com.dailyflow.app.ui.components.QuickFilterChipData
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
@@ -148,7 +146,6 @@ fun HomeScreen(
     }
 
     var isMonthView by remember { mutableStateOf(false) }
-    var showDayLens by remember { mutableStateOf(false) }
     var showDayLensSheet by remember { mutableStateOf(false) }
     var lensCategoryId by remember { mutableStateOf<String?>(null) }
     var lensTag by remember { mutableStateOf<String?>(null) }
@@ -492,6 +489,19 @@ fun HomeScreen(
 
     val hasBg = LocalHasActiveBackground.current
 
+    val exportSelectedDayPlan: () -> Unit = {
+        coroutineScope.launch {
+            val exportText = runCatching {
+                viewModel.exportDailyPlan(selectedLocalDate)
+            }.onFailure {
+                Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
+            }.getOrNull() ?: return@launch
+            pendingDailyPlanExport = exportText
+            val fileName = "plan_${selectedLocalDate.format(fileDateFormatter)}.txt"
+            dailyPlanExportLauncher.launch(fileName)
+        }
+    }
+
     Scaffold(
         containerColor = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -525,7 +535,6 @@ fun HomeScreen(
                 completedCount = completedTaskCount,
                 totalCount = activeTaskCount,
                 isLensActive = isLensActive,
-                showDayLens = showDayLens,
                 locale = currentLocale,
                 onToggleMonthView = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -538,25 +547,13 @@ fun HomeScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.selectToday()
                 },
-                onToggleLens = {
+                onOpenFilters = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showDayLens = !showDayLens
+                    showDayLensSheet = true
                 },
                 onVoiceClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showVoiceCommandSheet = true
-                },
-                onExportPlan = {
-                    coroutineScope.launch {
-                        val exportText = runCatching {
-                            viewModel.exportDailyPlan(selectedLocalDate)
-                        }.onFailure {
-                            Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
-                        }.getOrNull() ?: return@launch
-                        pendingDailyPlanExport = exportText
-                        val fileName = "plan_${selectedLocalDate.format(fileDateFormatter)}.txt"
-                        dailyPlanExportLauncher.launch(fileName)
-                    }
                 }
             )
 
@@ -580,9 +577,9 @@ fun HomeScreen(
                 )
             }
 
-            // Unified Day Lens Filter Bar (works in both Day and Month modes)
+            // Unified Day Lens Filter Bar (shown automatically when filters are active)
             AnimatedVisibility(
-                visible = showDayLens || isLensActive,
+                visible = isLensActive,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
@@ -633,7 +630,6 @@ fun HomeScreen(
                         lensCategoryId = null
                         lensTag = null
                         hideCompletedInLens = false
-                        showDayLens = false
                     },
                     quickChips = dayQuickChips,
                     activePills = dayActivePills,
@@ -993,6 +989,52 @@ fun HomeScreen(
                     }
                 }
             }
+
+            // Export daily plan action inside sheet (keeps Home top bar clean and uncluttered)
+            Surface(
+                onClick = {
+                    showDayLensSheet = false
+                    exportSelectedDayPlan()
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FileDownload,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.export_daily_plan),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -1170,13 +1212,11 @@ private fun DayHeaderBar(
     completedCount: Int,
     totalCount: Int,
     isLensActive: Boolean,
-    showDayLens: Boolean,
     locale: Locale,
     onToggleMonthView: () -> Unit,
     onTodayClick: () -> Unit,
-    onToggleLens: () -> Unit,
-    onVoiceClick: () -> Unit,
-    onExportPlan: () -> Unit
+    onOpenFilters: () -> Unit,
+    onVoiceClick: () -> Unit
 ) {
     val headerTitle = remember(selectedDate, visibleMonth, isMonthView, locale) {
         if (isMonthView) {
@@ -1271,16 +1311,27 @@ private fun DayHeaderBar(
             }
         }
 
-        IconButton(onClick = onToggleLens) {
-            Icon(
-                imageVector = if (isLensActive) Icons.Default.FilterAlt else Icons.Default.FilterList,
-                contentDescription = stringResource(R.string.day_lens_cd),
-                tint = if (isLensActive || showDayLens) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+        IconButton(onClick = onOpenFilters) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = stringResource(R.string.day_lens_cd),
+                    tint = if (isLensActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                if (isLensActive) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 2.dp, y = (-2).dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
                 }
-            )
+            }
         }
 
         IconButton(onClick = onVoiceClick) {
@@ -1289,30 +1340,6 @@ private fun DayHeaderBar(
                 contentDescription = stringResource(R.string.voice_input_cd),
                 tint = MaterialTheme.colorScheme.primary
             )
-        }
-
-        var menuExpanded by remember { mutableStateOf(false) }
-        Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = stringResource(R.string.menu),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            ModernPopupMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
-            ) {
-                ModernPopupMenuItem(
-                    text = stringResource(R.string.export_daily_plan),
-                    icon = Icons.Default.FileDownload,
-                    onClick = {
-                        menuExpanded = false
-                        onExportPlan()
-                    }
-                )
-            }
         }
     }
 }
