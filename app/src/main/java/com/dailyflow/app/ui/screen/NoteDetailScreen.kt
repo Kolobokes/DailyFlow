@@ -1,121 +1,143 @@
 package com.dailyflow.app.ui.screen
 
-import androidx.compose.foundation.layout.*
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Label
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.ChecklistItem
+import com.dailyflow.app.ui.components.CategoryAvatar
+import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
+import com.dailyflow.app.ui.components.CategoryIcon
+import com.dailyflow.app.ui.components.TagEditorSection
 import com.dailyflow.app.ui.components.VoiceInputButton
+import com.dailyflow.app.ui.components.isAppInDarkTheme
+import com.dailyflow.app.ui.navigation.Screen
+import com.dailyflow.app.ui.theme.CategoryColorPalette
+import com.dailyflow.app.ui.theme.CompletedColor
 import com.dailyflow.app.ui.viewmodel.NoteDetailViewModel
-import java.nio.charset.StandardCharsets
+import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.SubtasksHelper
 import kotlinx.coroutines.launch
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-import androidx.compose.ui.text.input.TextFieldValue
 
-import androidx.appcompat.app.AppCompatDelegate // Added import
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteDetailScreen(
     navController: NavController,
     viewModel: NoteDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
-    var title by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf(TextFieldValue("")) }
-    var selectedCategory by remember { mutableStateOf<Category?>(null) }
-    
-    // Инициализируем категорию при загрузке или при изменении списка категорий
-    LaunchedEffect(uiState.categories, viewModel.initialCategoryId) {
-        if (selectedCategory == null && viewModel.initialCategoryId != null && uiState.categories.isNotEmpty()) {
-            selectedCategory = uiState.categories.find { it.id == viewModel.initialCategoryId }
-        }
-    }
-    var dateTime by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
-    var isCompleted by remember { mutableStateOf(false) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState()
     val context = LocalContext.current
-    val currentLocale = remember(context) { 
+    val haptics = LocalHapticFeedback.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val isDark = isAppInDarkTheme()
+
+    val currentLocale = remember(context) {
         val appLocales = AppCompatDelegate.getApplicationLocales()
         if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
     }
-    
+    val isRussian = remember(currentLocale) { currentLocale.language.equals("ru", ignoreCase = true) }
+
     val localizedContext = remember(context, currentLocale) {
         val config = Configuration(context.resources.configuration)
         config.setLocale(currentLocale)
         context.createConfigurationContext(config)
     }
     val localizedConfiguration = remember(localizedContext) { localizedContext.resources.configuration }
-    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf(TextFieldValue("")) }
+    var selectedCategory by remember { mutableStateOf<Category?>(null) }
+    var dateTime by remember { mutableStateOf<LocalDateTime?>(null) }
+    var isCompleted by remember { mutableStateOf(false) }
+    var isPinned by remember { mutableStateOf(false) }
     var isChecklist by remember { mutableStateOf(false) }
     val checklistItems = remember { mutableStateListOf<ChecklistItem>() }
+    var newChecklistItemText by remember { mutableStateOf("") }
     var attachedFileName by remember { mutableStateOf<String?>(null) }
     var attachedFileDisplayName by remember { mutableStateOf<String?>(null) }
     var selectedTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var initialTags by remember { mutableStateOf<List<String>>(emptyList()) }
-    val currentNoteId = remember(uiState.note?.id) { 
-        uiState.note?.id ?: UUID.randomUUID().toString() 
-    }
-    
-    // Сохраняем начальные значения для отслеживания изменений
+
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var showCreateCategorySheet by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+
+    val datePickerState = rememberDatePickerState()
+    val currentNoteId = remember(uiState.note?.id) { uiState.note?.id ?: UUID.randomUUID().toString() }
+
+    // Initial values for dirty-state tracking
     var initialTitle by remember { mutableStateOf("") }
     var initialContent by remember { mutableStateOf("") }
     var initialCategory by remember { mutableStateOf<Category?>(null) }
-    var initialDateTime by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
+    var initialDateTime by remember { mutableStateOf<LocalDateTime?>(null) }
     var initialIsCompleted by remember { mutableStateOf(false) }
+    var initialIsPinned by remember { mutableStateOf(false) }
     var initialIsChecklist by remember { mutableStateOf(false) }
     val initialChecklistItems = remember { mutableStateListOf<ChecklistItem>() }
     var initialAttachedFileUri by remember { mutableStateOf<String?>(null) }
-    
-    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
-    
-    // Launcher для выбора файла
+    var initialTags by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(uiState.categories, viewModel.initialCategoryId) {
+        if (selectedCategory == null && viewModel.initialCategoryId != null && uiState.categories.isNotEmpty()) {
+            selectedCategory = uiState.categories.find { it.id == viewModel.initialCategoryId }
+        }
+    }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -124,7 +146,6 @@ fun NoteDetailScreen(
                 val fileName = viewModel.copyFileToStorage(it, currentNoteId)
                 if (fileName != null) {
                     attachedFileName = fileName
-                    // Получаем отображаемое имя файла
                     try {
                         context.contentResolver.query(it, null, null, null, null)?.use { cursor ->
                             val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
@@ -139,14 +160,16 @@ fun NoteDetailScreen(
                     } catch (e: Exception) {
                         attachedFileDisplayName = context.getString(R.string.file_default_name)
                     }
-                        } else {
-                            Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    Toast.makeText(context, context.getString(R.string.note_file_attached), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, context.getString(R.string.note_file_attach_error), Toast.LENGTH_SHORT).show()
                 }
             }
-            val exportNoteTimestampFormatter = remember { DateTimeFormatter.ofPattern("yyyyMMdd_HHmm") }
+        }
+    }
+
     var pendingNoteExport by remember { mutableStateOf<String?>(null) }
+    val exportNoteTimestampFormatter = remember { DateTimeFormatter.ofPattern("yyyyMMdd_HHmm") }
     val noteExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
@@ -156,56 +179,52 @@ fun NoteDetailScreen(
                 context.contentResolver.openOutputStream(uri)?.use { stream ->
                     stream.write(text.toByteArray(StandardCharsets.UTF_8))
                 }
-                            }.onSuccess {
-                                Toast.makeText(context, context.getString(R.string.note_saved_to_file), Toast.LENGTH_SHORT).show()
-                            }.onFailure {
-                                Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        pendingNoteExport = null
-                    }
-                
-                    LaunchedEffect(uiState) {
-                        val note = uiState.note
-                        if (!uiState.isNewNote && note != null) {
-                            title = note.title
-                            content = TextFieldValue(note.content)
-                            selectedCategory = uiState.categories.find { it.id == note.categoryId }
-                            dateTime = note.dateTime
-                            isCompleted = note.isCompleted
-                            attachedFileName = note.attachedFileUri
-                            // Получаем отображаемое имя файла из сохраненного файла
-                            if (note.attachedFileUri != null) {
-                                val file = viewModel.getFile(note.attachedFileUri!!)
-                                attachedFileDisplayName = file?.name?.let { fileName ->
-                                    // Извлекаем оригинальное имя из формата: noteId_originalFileName
-                                    val noteIdPrefix = "${note.id}_"
-                                    if (fileName.startsWith(noteIdPrefix)) {
-                                        fileName.removePrefix(noteIdPrefix)
-                                    } else {
-                                        fileName
-                                    }
-                                } ?: context.getString(R.string.file_default_name)
-                            } else {
-                                attachedFileDisplayName = null
-                            }
-            
-            // Сохраняем начальные значения
+            }.onSuccess {
+                Toast.makeText(context, context.getString(R.string.note_exported_toast), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, context.getString(R.string.file_save_error), Toast.LENGTH_SHORT).show()
+            }
+        }
+        pendingNoteExport = null
+    }
+
+    LaunchedEffect(uiState.note, uiState.isLoading) {
+        if (uiState.isLoading) return@LaunchedEffect
+        val note = uiState.note
+        if (note != null) {
+            title = note.title
+            content = TextFieldValue(note.content)
+            selectedCategory = uiState.categories.find { it.id == note.categoryId }
+            dateTime = note.dateTime
+            isCompleted = note.isCompleted
+            isPinned = note.isPinned
+            attachedFileName = note.attachedFileUri
+            if (note.attachedFileUri != null) {
+                val file = viewModel.getFile(note.attachedFileUri)
+                attachedFileDisplayName = file?.name?.let { fileName ->
+                    val noteIdPrefix = "${note.id}_"
+                    if (fileName.startsWith(noteIdPrefix)) fileName.removePrefix(noteIdPrefix) else fileName
+                } ?: context.getString(R.string.file_default_name)
+            } else {
+                attachedFileDisplayName = null
+            }
+
             initialTitle = note.title
             initialContent = note.content
             initialCategory = uiState.categories.find { it.id == note.categoryId }
             initialDateTime = note.dateTime
             initialIsCompleted = note.isCompleted
+            initialIsPinned = note.isPinned
             initialAttachedFileUri = note.attachedFileUri
             selectedTags = note.tags
             initialTags = note.tags
         } else {
-            // Для новой заметки начальные значения пустые
             initialTitle = ""
             initialContent = ""
             initialCategory = null
             initialDateTime = null
             initialIsCompleted = false
+            initialIsPinned = false
             initialAttachedFileUri = null
             selectedTags = emptyList()
             initialTags = emptyList()
@@ -222,11 +241,20 @@ fun NoteDetailScreen(
         checklistItems.addAll(initialItems)
         initialChecklistItems.addAll(initialItems)
     }
-    
-    // Функция для проверки наличия изменений
+
+    fun currentChecklistWithDraft(): List<ChecklistItem> {
+        val draft = newChecklistItemText.trim()
+        return if (draft.isNotEmpty()) {
+            checklistItems.toList() + ChecklistItem(UUID.randomUUID().toString(), draft, false)
+        } else {
+            checklistItems.toList()
+        }
+    }
+
     fun hasUnsavedChanges(): Boolean {
+        val currentItems = currentChecklistWithDraft()
         val currentContentString = if (isChecklist) {
-            sanitizedChecklist(checklistItems).joinToString("\n") { "${it.isChecked},${it.text}" }
+            sanitizedChecklist(currentItems).joinToString("\n") { "${it.isChecked},${it.text}" }
         } else {
             content.text
         }
@@ -235,22 +263,22 @@ fun NoteDetailScreen(
         } else {
             initialContent
         }
-        
+
         return title != initialTitle ||
-                currentContentString != savedInitialContent ||
-                selectedCategory?.id != initialCategory?.id ||
-                dateTime != initialDateTime ||
-                isCompleted != initialIsCompleted ||
-                isChecklist != initialIsChecklist ||
-                attachedFileName != initialAttachedFileUri ||
-                selectedTags != initialTags ||
-                checklistItems.size != initialChecklistItems.size ||
-                checklistItems.zip(initialChecklistItems).any { (current, initial) ->
-                    current.text != initial.text || current.isChecked != initial.isChecked
-                }
+            currentContentString != savedInitialContent ||
+            selectedCategory?.id != initialCategory?.id ||
+            dateTime != initialDateTime ||
+            isCompleted != initialIsCompleted ||
+            isPinned != initialIsPinned ||
+            isChecklist != initialIsChecklist ||
+            attachedFileName != initialAttachedFileUri ||
+            selectedTags != initialTags ||
+            currentItems.size != initialChecklistItems.size ||
+            currentItems.zip(initialChecklistItems).any { (current, initial) ->
+                current.text != initial.text || current.isChecked != initial.isChecked
+            }
     }
-    
-    // Функция для закрытия с проверкой изменений
+
     fun handleBackNavigation() {
         if (hasUnsavedChanges()) {
             showUnsavedChangesDialog = true
@@ -258,26 +286,82 @@ fun NoteDetailScreen(
             navController.popBackStack()
         }
     }
-    
-    // Функция для сохранения и закрытия
+
     fun saveAndClose() {
         keyboardController?.hide()
+        val finalItems = sanitizedChecklist(currentChecklistWithDraft())
         viewModel.saveNote(
-            title = title,
-            content = buildContent(isChecklist, content.text, checklistItems),
+            title = title.trim(),
+            content = buildContent(isChecklist, content.text, finalItems),
             categoryId = selectedCategory?.id,
             dateTime = dateTime,
             isCompleted = isCompleted,
             isChecklist = isChecklist,
-            checklistItems = sanitizedChecklist(checklistItems),
+            checklistItems = finalItems,
             attachedFileName = attachedFileName,
             noteIdForNewNote = if (uiState.isNewNote) currentNoteId else null,
-            tags = selectedTags
+            tags = selectedTags,
+            isPinned = isPinned
         )
         navController.popBackStack()
     }
-    
-    // Функция для открытия прикрепленного файла
+
+    fun toggleChecklistMode() {
+        val next = !isChecklist
+        if (next && !isChecklist) {
+            if (checklistItems.isEmpty() && content.text.isNotBlank()) {
+                checklistItems.clear()
+                checklistItems.addAll(
+                    content.text.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map { ChecklistItem(UUID.randomUUID().toString(), it, false) }
+                )
+            }
+        } else if (!next && isChecklist) {
+            val merged = currentChecklistWithDraft().joinToString("\n") { it.text }
+            content = TextFieldValue(merged, TextRange(merged.length))
+            newChecklistItemText = ""
+        }
+        isChecklist = next
+    }
+
+    fun shareCurrentNote() {
+        val shareText = NoteActionsHelper.buildNoteShareText(
+            title = title,
+            content = content.text,
+            isChecklist = isChecklist,
+            checklistItems = currentChecklistWithDraft(),
+            tags = selectedTags,
+            isRussian = isRussian
+        )
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.task_detail_share)))
+        }
+    }
+
+    fun convertToTask() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val finalItems = sanitizedChecklist(currentChecklistWithDraft())
+        viewModel.convertNoteToTask(
+            title = title,
+            content = content.text,
+            isChecklist = isChecklist,
+            checklistItems = finalItems,
+            category = selectedCategory,
+            tags = selectedTags,
+            noteDateTime = dateTime,
+            fallbackTitle = context.getString(R.string.note_convert_to_task)
+        ) { newTaskId ->
+            Toast.makeText(context, context.getString(R.string.note_converted_to_task_toast), Toast.LENGTH_SHORT).show()
+            navController.navigate(Screen.TaskDetail.createRoute(newTaskId))
+        }
+    }
+
     fun openAttachedFile(fileName: String) {
         try {
             val file = viewModel.getFile(fileName)
@@ -299,55 +383,673 @@ fun NoteDetailScreen(
             Toast.makeText(context, context.getString(R.string.note_file_open_error, e.message ?: ""), Toast.LENGTH_SHORT).show()
         }
     }
-    
-    // Функция для удаления прикрепленного файла
+
     fun removeAttachedFile() {
         attachedFileName?.let { fileName ->
-            // Удаляем файл из хранилища
-            val file = viewModel.getFile(fileName)
-            file?.delete()
+            viewModel.getFile(fileName)?.delete()
         }
         attachedFileName = null
         attachedFileDisplayName = null
     }
 
-    // Перехватываем системную кнопку "Назад"
-    BackHandler(enabled = true) {
-        handleBackNavigation()
-    }
-    
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        dateTime = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    BackHandler { handleBackNavigation() }
+
+    val shortDateFormatter = remember(currentLocale) { DateTimeFormatter.ofPattern("d MMM yyyy", currentLocale) }
+    val metaTimeFormatter = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm") }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = { handleBackNavigation() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
-                    showDatePicker = false
-                }) {
-                    Text(stringResource(R.string.ok))
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isPinned = !isPinned
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (isPinned) stringResource(R.string.note_unpin) else stringResource(R.string.note_pin),
+                            tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    IconButton(onClick = { saveAndClose() }) {
+                        Icon(
+                            imageVector = Icons.Default.Done,
+                            contentDescription = stringResource(R.string.save),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.note_convert_to_task)) },
+                                leadingIcon = { Icon(Icons.Default.AddTask, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    convertToTask()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.task_detail_share)) },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    shareCurrentNote()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (isCompleted) stringResource(R.string.task_return_to_pending)
+                                        else stringResource(R.string.task_mark_done)
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircleOutline,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    isCompleted = !isCompleted
+                                }
+                            )
+                            if (!uiState.isNewNote) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.task_detail_export_task)) },
+                                    leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        coroutineScope.launch {
+                                            val exportText = viewModel.exportCurrentNote()
+                                            if (exportText == null) {
+                                                Toast.makeText(context, context.getString(R.string.note_export_failed), Toast.LENGTH_SHORT).show()
+                                                return@launch
+                                            }
+                                            val baseName = (uiState.note?.title ?: "note").ifBlank { "note" }
+                                            val sanitized = baseName.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40)
+                                            val timestamp = LocalDateTime.now().format(exportNoteTimestampFormatter)
+                                            pendingNoteExport = exportText
+                                            noteExportLauncher.launch("${sanitized.ifBlank { "note" }}_$timestamp.txt")
+                                        }
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.delete),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) } }
-        ) {
-            CompositionLocalProvider(
-                LocalContext provides localizedContext,
-                LocalConfiguration provides localizedConfiguration
+            )
+        },
+        bottomBar = {
+            // Thumb-zone bottom document toolbar (stays cleanly above keyboard & nav bar)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 3.dp
             ) {
-                DatePicker(state = datePickerState)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilledTonalIconToggleButton(
+                            checked = isChecklist,
+                            onCheckedChange = { toggleChecklistMode() },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Checklist,
+                                contentDescription = stringResource(R.string.checklist),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        VoiceInputButton(
+                            prompt = stringResource(R.string.voice_input_prompt_note),
+                            onResult = { spoken ->
+                                val clean = spoken.trim()
+                                if (clean.isNotEmpty()) {
+                                    if (isChecklist) {
+                                        checklistItems.add(ChecklistItem(UUID.randomUUID().toString(), clean, false))
+                                    } else {
+                                        val next = if (content.text.isBlank()) clean else "${content.text}\n$clean"
+                                        content = TextFieldValue(next, TextRange(next.length))
+                                    }
+                                }
+                            }
+                        )
+
+                        IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
+                            Icon(
+                                imageVector = Icons.Default.AttachFile,
+                                contentDescription = stringResource(R.string.note_attach_file),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = stringResource(R.string.select_date),
+                                tint = if (dateTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { convertToTask() },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddTask,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.quick_add_tab_task),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Seamless large document title
+            TextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.note_title_placeholder),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    )
+                },
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                ),
+                trailingIcon = {
+                    VoiceInputButton(
+                        prompt = stringResource(R.string.voice_input_prompt_note),
+                        onResult = { spoken ->
+                            title = if (title.isBlank()) spoken else "$title $spoken"
+                        }
+                    )
+                },
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Compact contextual Meta-Pills Strip (Category, Date with clear, Pinned/Completed badges)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "meta_category") {
+                    Box {
+                        val cat = selectedCategory
+                        val catContent = cat?.let { CategoryColorPalette.adaptiveContentColor(it.color, isDark) }
+                            ?: MaterialTheme.colorScheme.onSurfaceVariant
+                        val catContainer = cat?.let { CategoryColorPalette.adaptiveContainerColor(it.color, isDark) }
+                            ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+
+                        Surface(
+                            onClick = { categoryMenuExpanded = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = catContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (cat != null) {
+                                    CategoryIcon(iconKey = cat.icon, tint = catContent, size = 15.dp)
+                                } else {
+                                    Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, tint = catContent, modifier = Modifier.size(15.dp))
+                                }
+                                Text(
+                                    text = cat?.name ?: stringResource(R.string.category_none),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = catContent,
+                                    maxLines = 1
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = catContent, modifier = Modifier.size(16.dp))
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = categoryMenuExpanded,
+                            onDismissRequest = { categoryMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.category_none)) },
+                                leadingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    selectedCategory = null
+                                    categoryMenuExpanded = false
+                                }
+                            )
+                            uiState.categories.forEach { category ->
+                                DropdownMenuItem(
+                                    text = { Text(category.name) },
+                                    leadingIcon = {
+                                        CategoryAvatar(
+                                            colorHex = category.color,
+                                            iconKey = category.icon,
+                                            size = 24.dp,
+                                            iconSize = 14.dp
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedCategory = category
+                                        categoryMenuExpanded = false
+                                    }
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.category_quick_new_item),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    categoryMenuExpanded = false
+                                    showCreateCategorySheet = true
+                                }
+                            )
+                        }
+                    }
+                }
+
+                item(key = "meta_date") {
+                    InputChip(
+                        selected = dateTime != null,
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = {
+                            Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(15.dp))
+                        },
+                        label = {
+                            Text(
+                                text = dateTime?.format(shortDateFormatter) ?: stringResource(R.string.select_date),
+                                maxLines = 1
+                            )
+                        },
+                        trailingIcon = if (dateTime != null) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.note_clear_date),
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { dateTime = null }
+                                )
+                            }
+                        } else null
+                    )
+                }
+
+                if (isCompleted) {
+                    item(key = "meta_completed") {
+                        Surface(
+                            onClick = { isCompleted = false },
+                            shape = RoundedCornerShape(12.dp),
+                            color = CompletedColor.copy(alpha = 0.16f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = CompletedColor, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(R.string.task_status_completed),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = CompletedColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact #tags bar
+            TagEditorSection(
+                selectedTags = selectedTags,
+                suggestedTags = uiState.suggestedTags,
+                onTagsChanged = { selectedTags = it },
+                compact = true
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+            // Document Canvas OR Upgraded Borderless Checklist
+            if (isChecklist) {
+                val progress = SubtasksHelper.progress(checklistItems)
+                if (progress.hasItems) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.task_detail_subtasks_progress, progress.completed, progress.total),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (progress.completed == progress.total) CompletedColor else MaterialTheme.colorScheme.primary
+                            )
+                            if (progress.completed > 0) {
+                                TextButton(
+                                    onClick = {
+                                        val remaining = NoteActionsHelper.removeCompletedItems(checklistItems.toList())
+                                        checklistItems.clear()
+                                        checklistItems.addAll(remaining)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.note_checklist_clear_completed),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { progress.fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = if (progress.completed == progress.total) CompletedColor else MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                    }
+                }
+
+                checklistItems.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (item.isChecked) CompletedColor else Color.Transparent)
+                                .border(
+                                    width = 1.8.dp,
+                                    color = if (item.isChecked) CompletedColor else MaterialTheme.colorScheme.outline,
+                                    shape = RoundedCornerShape(7.dp)
+                                )
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    checklistItems[index] = item.copy(isChecked = !item.isChecked)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (item.isChecked) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        TextField(
+                            value = item.text,
+                            onValueChange = { updatedText -> checklistItems[index] = item.copy(text = updatedText) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
+                                color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                            ),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { checklistItems.removeAt(index) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.delete_item),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                val addItemAction: () -> Unit = {
+                    val trimmed = newChecklistItemText.trim()
+                    if (trimmed.isNotEmpty()) {
+                        checklistItems.add(ChecklistItem(UUID.randomUUID().toString(), trimmed, false))
+                        newChecklistItemText = ""
+                    }
+                }
+                OutlinedTextField(
+                    value = newChecklistItemText,
+                    onValueChange = { newChecklistItemText = it },
+                    placeholder = { Text(stringResource(R.string.note_checklist_add_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (newChecklistItemText.isNotBlank()) {
+                            IconButton(onClick = addItemAction) {
+                                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.add_item))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { addItemAction() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                // Seamless borderless text document canvas
+                TextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.note_body_placeholder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 240.dp),
+                    minLines = 8,
+                    maxLines = Int.MAX_VALUE
+                )
+            }
+
+            // Attached file preview card (only shown when a file is attached)
+            if (attachedFileName != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = { openAttachedFile(attachedFileName!!) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = attachedFileDisplayName ?: stringResource(R.string.file_default_name),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.note_click_to_open),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { removeAttachedFile() }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = stringResource(R.string.note_delete_file),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Localized timestamps
+            if (!uiState.isNewNote && uiState.note != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.note_meta_created,
+                            uiState.note!!.createdAt.format(metaTimeFormatter)
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.note_meta_updated,
+                            uiState.note!!.updatedAt.format(metaTimeFormatter)
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
     }
-    
-    // Диалог подтверждения несохраненных изменений
+
+    if (showCreateCategorySheet) {
+        CategoryEditorBottomSheet(
+            category = null,
+            defaultForTasks = false,
+            defaultForNotes = true,
+            showSmartDefaults = true,
+            onDismiss = { showCreateCategorySheet = false },
+            onSave = { draft ->
+                showCreateCategorySheet = false
+                viewModel.createQuickCategory(draft) { created ->
+                    selectedCategory = created
+                }
+            }
+        )
+    }
+
     if (showUnsavedChangesDialog) {
         AlertDialog(
             onDismissRequest = { showUnsavedChangesDialog = false },
             title = { Text(stringResource(R.string.unsaved_changes_title)) },
             text = { Text(stringResource(R.string.unsaved_changes_message)) },
             confirmButton = {
-                Button(onClick = {
+                TextButton(onClick = {
                     showUnsavedChangesDialog = false
                     saveAndClose()
                 }) {
@@ -360,9 +1062,8 @@ fun NoteDetailScreen(
                         showUnsavedChangesDialog = false
                         navController.popBackStack()
                     }) {
-                        Text(stringResource(R.string.discard_changes))
+                        Text(stringResource(R.string.dont_save))
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
                     TextButton(onClick = { showUnsavedChangesDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -371,352 +1072,57 @@ fun NoteDetailScreen(
         )
     }
 
-    val scrollState = rememberScrollState()
-    var focusTargetId by remember { mutableStateOf<String?>(null) }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (uiState.isNewNote) stringResource(R.string.new_note) else stringResource(R.string.edit_note)) },
-                navigationIcon = {
-                    IconButton(onClick = { handleBackNavigation() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-                actions = {
-                    if (!uiState.isNewNote) {
-                        IconButton(onClick = {
-                            coroutineScope.launch {
-                                val exportText = viewModel.exportCurrentNote()
-                                if (exportText == null) {
-                                    Toast.makeText(context, context.getString(R.string.note_export_failed), Toast.LENGTH_SHORT).show()
-                                    return@launch
-                                }
-                                val baseName = (uiState.note?.title ?: "note").ifBlank { "note" }
-                                val sanitized = baseName.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40)
-                                val timestamp = LocalDateTime.now().format(exportNoteTimestampFormatter)
-                                val fileName = "${sanitized.ifBlank { "note" }}_$timestamp.txt"
-                                pendingNoteExport = exportText
-                                noteExportLauncher.launch(fileName)
-                            }
-                        }) {
-                            Icon(Icons.Default.FileDownload, contentDescription = stringResource(R.string.task_detail_export_task))
-                        }
-                        IconButton(onClick = { 
-                            viewModel.deleteNote()
-                            navController.popBackStack()
-                        }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
-                        }
-                    }
-                    IconButton(onClick = { saveAndClose() }) {
-                        Icon(Icons.Default.Done, contentDescription = stringResource(R.string.save))
-                    }
-                }
-            )
-        },
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .imePadding() // Гарантирует, что Column поднимается над клавиатурой
-                .verticalScroll(scrollState)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // index 0: title
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.note_title)) },
-                trailingIcon = {
-                    VoiceInputButton(
-                        prompt = stringResource(R.string.voice_input_prompt_note),
-                        onResult = { spoken ->
-                            title = if (title.isBlank()) spoken else "$title $spoken"
-                        }
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // index 1: category
-            var showCreateCategorySheet by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(expanded = categoryMenuExpanded, onExpandedChange = { categoryMenuExpanded = !categoryMenuExpanded }) {
-                OutlinedTextField(
-                    value = selectedCategory?.name ?: stringResource(R.string.category_none),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(R.string.task_category)) },
-                    leadingIcon = {
-                        val cat = selectedCategory
-                        if (cat != null) {
-                            com.dailyflow.app.ui.components.CategoryAvatar(
-                                colorHex = cat.color,
-                                iconKey = cat.icon,
-                                size = 26.dp,
-                                iconSize = 15.dp
-                            )
-                        } else {
-                            Icon(Icons.Default.Label, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                    modifier = Modifier.fillMaxWidth().menuAnchor()
-                )
-                ExposedDropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.category_none)) },
-                        leadingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        onClick = {
-                            selectedCategory = null
-                            categoryMenuExpanded = false
-                        }
-                    )
-                    uiState.categories.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category.name) },
-                            leadingIcon = {
-                                com.dailyflow.app.ui.components.CategoryAvatar(
-                                    colorHex = category.color,
-                                    iconKey = category.icon,
-                                    size = 26.dp,
-                                    iconSize = 15.dp
-                                )
-                            },
-                            onClick = {
-                                selectedCategory = category
-                                categoryMenuExpanded = false
-                            }
-                        )
-                    }
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.category_quick_new_item),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            categoryMenuExpanded = false
-                            showCreateCategorySheet = true
-                        }
-                    )
-                }
-            }
-            if (showCreateCategorySheet) {
-                com.dailyflow.app.ui.components.CategoryEditorBottomSheet(
-                    category = null,
-                    defaultForTasks = false,
-                    defaultForNotes = true,
-                    showSmartDefaults = true,
-                    onDismiss = { showCreateCategorySheet = false },
-                    onSave = { draft ->
-                        showCreateCategorySheet = false
-                        viewModel.createQuickCategory(draft) { created ->
-                            selectedCategory = created
-                        }
-                    }
-                )
-            }
-
-            com.dailyflow.app.ui.components.TagEditorSection(
-                selectedTags = selectedTags,
-                suggestedTags = uiState.suggestedTags,
-                onTagsChanged = { selectedTags = it }
-            )
-
-            // index 2: checklist switch
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(stringResource(R.string.checklist))
-                Switch(checked = isChecklist, onCheckedChange = { checked ->
-                    if (checked && !isChecklist) {
-                        if (checklistItems.isEmpty() && content.text.isNotBlank()) {
-                            checklistItems.clear()
-                            checklistItems.addAll(content.text.lines().filter { it.isNotBlank() }.map { ChecklistItem(UUID.randomUUID().toString(), it, false) })
-                        }
-                    }
-                    if (!checked && isChecklist) {
-                        content = TextFieldValue(checklistItems.joinToString("\n") { it.text })
-                    }
-                    isChecklist = checked
-                })
-            }
-
-            if (isChecklist) {
-                // checklist items
-                checklistItems.forEachIndexed { index, item ->
-                    ChecklistItemRow(
-                        item = item,
-                        onCheckedChange = { checked -> checklistItems[index] = item.copy(isChecked = checked) },
-                        onTextChange = { text -> checklistItems[index] = item.copy(text = text) },
-                        onRemove = { checklistItems.removeAt(index) },
-                        requestFocus = item.id == focusTargetId,
-                        onFocusConsumed = { focusTargetId = null },
-                        scrollState = scrollState
-                    )
-                }
-                
-                // Кнопка всегда в списке
-                OutlinedButton(
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            icon = {
+                Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+            },
+            title = { Text(stringResource(R.string.note_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.note_delete_confirm_message)) },
+            confirmButton = {
+                Button(
                     onClick = {
-                        val newItem = ChecklistItem(UUID.randomUUID().toString(), "", false)
-                        checklistItems.add(newItem)
-                        focusTargetId = newItem.id
-                        coroutineScope.launch {
-                            kotlinx.coroutines.delay(100)
-                            scrollState.animateScrollTo(scrollState.maxValue)
-                        }
+                        showDeleteConfirm = false
+                        viewModel.deleteNote()
+                        navController.popBackStack()
                     },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.add_item))
-                }
-            } else {
-                // index 3: content text field
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text(stringResource(R.string.note_content)) },
-                    trailingIcon = {
-                        VoiceInputButton(
-                            prompt = stringResource(R.string.voice_input_prompt_note),
-                            onResult = { spoken ->
-                                val next = if (content.text.isBlank()) spoken else "${content.text}\n$spoken"
-                                content = TextFieldValue(next, androidx.compose.ui.text.TextRange(next.length))
-                            }
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 200.dp),
-                    minLines = 5,
-                    maxLines = Int.MAX_VALUE,
-                    singleLine = false
-                )
-            }
-
-            // attached file section
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.note_attached_file), style = MaterialTheme.typography.titleSmall)
-                    Row {
-                        if (attachedFileName != null) {
-                            IconButton(onClick = { removeAttachedFile() }) {
-                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.note_delete_file))
-                            }
-                        }
-                        IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
-                            Icon(Icons.Default.AttachFile, contentDescription = stringResource(R.string.note_attach_file))
-                        }
-                    }
-                }
-                if (attachedFileName != null) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { openAttachedFile(attachedFileName!!) }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.InsertDriveFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = attachedFileDisplayName ?: stringResource(R.string.file_default_name),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = stringResource(R.string.note_click_to_open),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // completed checkbox
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Checkbox(checked = isCompleted, onCheckedChange = { isCompleted = it })
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.task_status_completed), modifier = Modifier.weight(1f))
-            }
-
-            // date picker button
-            Button(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.CalendarToday, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = dateTime?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: stringResource(R.string.select_date))
-            }
-
-            // save button
-            Button(
-                onClick = { saveAndClose() },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.save))
-            }
-
-            // created/updated timestamps
-            if (!uiState.isNewNote && uiState.note != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Создано: ${uiState.note!!.createdAt.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     )
-                    Text(
-                        text = "Обновлено: ${uiState.note!!.updatedAt.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
-            
-            // Большой Spacer в конце, чтобы последний элемент (кнопка) 
-            // мог подняться достаточно высоко над клавиатурой при прокрутке
-            Spacer(modifier = Modifier.height(100.dp))
+        )
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        val selected = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                        dateTime = selected.atStartOfDay()
+                    }
+                    showDatePicker = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.cancel)) } }
+        ) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfiguration
+            ) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 }
@@ -743,64 +1149,3 @@ private fun parseLegacyChecklist(content: String): List<ChecklistItem> =
             val text = parts.getOrNull(1) ?: parts.lastOrNull() ?: ""
             ChecklistItem(UUID.randomUUID().toString(), text, checked)
         }
-
-@Composable
-private fun ChecklistItemRow(
-    item: ChecklistItem,
-    onCheckedChange: (Boolean) -> Unit,
-    onTextChange: (String) -> Unit,
-    onRemove: () -> Unit,
-    requestFocus: Boolean = false,
-    onFocusConsumed: () -> Unit = {},
-    scrollState: ScrollState
-) {
-    val focusRequester = remember { FocusRequester() }
-    val coroutineScope = rememberCoroutineScope()
-    var lastHeight by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(requestFocus) {
-        if (requestFocus) {
-            kotlinx.coroutines.delay(50)
-            focusRequester.requestFocus()
-            onFocusConsumed()
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onSizeChanged { size ->
-                if (lastHeight > 0 && size.height > lastHeight) {
-                    val delta = size.height - lastHeight
-                    coroutineScope.launch {
-                        scrollState.scrollBy(delta.toFloat())
-                    }
-                }
-                lastHeight = size.height
-            },
-        verticalAlignment = Alignment.Top
-    ) {
-        Checkbox(
-            checked = item.isChecked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        OutlinedTextField(
-            value = item.text,
-            onValueChange = onTextChange,
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(focusRequester),
-            placeholder = { Text(stringResource(R.string.checklist_item_placeholder)) },
-            textStyle = LocalTextStyle.current.copy(textDecoration = if (item.isChecked) TextDecoration.LineThrough else null),
-            minLines = 1,
-            maxLines = 5,
-            singleLine = false
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_item))
-        }
-    }
-}

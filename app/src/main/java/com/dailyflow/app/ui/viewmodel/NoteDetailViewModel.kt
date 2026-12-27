@@ -8,9 +8,11 @@ import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.ChecklistItem
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.NoteRepository
+import com.dailyflow.app.data.repository.TaskRepository
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.util.FileStorageManager
+import com.dailyflow.app.util.NoteActionsHelper
 import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,7 @@ data class NoteDetailUiState(
 @HiltViewModel
 class NoteDetailViewModel @Inject constructor(
     private val noteRepository: NoteRepository,
+    private val taskRepository: TaskRepository,
     private val categoryRepository: CategoryRepository,
     private val exportManager: TextExportManager,
     private val fileStorageManager: FileStorageManager,
@@ -90,7 +93,8 @@ class NoteDetailViewModel @Inject constructor(
         checklistItems: List<ChecklistItem>,
         attachedFileName: String? = null,
         noteIdForNewNote: String? = null,
-        tags: List<String> = emptyList()
+        tags: List<String> = emptyList(),
+        isPinned: Boolean = false
     ) {
         viewModelScope.launch {
             val finalNoteId = noteId ?: noteIdForNewNote ?: UUID.randomUUID().toString()
@@ -114,6 +118,7 @@ class NoteDetailViewModel @Inject constructor(
                     checklistItems = checklistItems,
                     attachedFileUri = attachedFileName,
                     tags = TagParser.mergeTags(tags),
+                    isPinned = isPinned,
                     createdAt = now,
                     updatedAt = now
                 )
@@ -128,6 +133,7 @@ class NoteDetailViewModel @Inject constructor(
                     checklistItems = checklistItems,
                     attachedFileUri = attachedFileName,
                     tags = TagParser.mergeTags(tags),
+                    isPinned = isPinned,
                     updatedAt = now
                 )
             }
@@ -163,6 +169,34 @@ class NoteDetailViewModel @Inject constructor(
     suspend fun exportCurrentNote(): String? {
         val id = noteId ?: return null
         return exportManager.exportNote(id)
+    }
+
+    fun convertNoteToTask(
+        title: String,
+        content: String,
+        isChecklist: Boolean,
+        checklistItems: List<ChecklistItem>,
+        category: Category?,
+        tags: List<String>,
+        noteDateTime: LocalDateTime?,
+        fallbackTitle: String,
+        onTaskCreated: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val task = NoteActionsHelper.buildTaskFromNote(
+                title = title,
+                content = content,
+                isChecklist = isChecklist,
+                checklistItems = checklistItems,
+                categoryId = category?.takeIf { it.forTasks }?.id,
+                tags = tags,
+                noteDateTime = noteDateTime,
+                defaultDurationMinutes = category?.defaultDurationMinutes,
+                fallbackTitle = fallbackTitle
+            )
+            taskRepository.insertTask(task)
+            onTaskCreated(task.id)
+        }
     }
 
     fun createQuickCategory(

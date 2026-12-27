@@ -565,4 +565,25 @@
     <string name="task_file_attached">Файл прикреплён</string>
     <string name="task_file_attach_error">Не удалось прикрепить файл</string>
     <string name="task_exported_toast">Задача экспортирована</string>
+
+    <!-- Modern Document Note Editor (Stage M2) -->
+    <string name="note_title_placeholder">Заголовок…</string>
+    <string name="note_body_placeholder">Начните писать заметку…</string>
+    <string name="note_pin">Закрепить заметку</string>
+    <string name="note_unpin">Открепить заметку</string>
+    <string name="note_pinned_badge">Закреплено</string>
+    <string name="note_convert_to_task">Создать задачу из заметки</string>
+    <string name="note_converted_to_task_toast">Задача создана из заметки</string>
+    <string name="note_checklist_clear_completed">Очистить выполненные</string>
+    <string name="note_checklist_add_placeholder">Добавить пункт…</string>
+    <string name="note_clear_date">Убрать дату</string>
+    <string name="note_meta_created">Создано: %s</string>
+    <string name="note_meta_updated">Обновлено: %s</string>
+    <string name="note_meta_due">До: %s</string>
+    <string name="note_delete_confirm_title">Удалить заметку?</string>
+    <string name="note_delete_confirm_message">Заметка будет удалена навсегда.</string>
+    <string name="note_file_attached">Файл прикреплён</string>
+    <string name="note_file_attach_error">Не удалось прикрепить файл</string>
+    <string name="note_exported_toast">Заметка экспортирована</string>
+    <string name="dont_save">Не сохранять</string>
 </resources>

@@ -569,4 +569,25 @@
     <string name="task_file_attached">File attached</string>
     <string name="task_file_attach_error">Could not attach file</string>
     <string name="task_exported_toast">Task exported</string>
+
+    <!-- Modern Document Note Editor (Stage M2) -->
+    <string name="note_title_placeholder">Title…</string>
+    <string name="note_body_placeholder">Start writing your note…</string>
+    <string name="note_pin">Pin note</string>
+    <string name="note_unpin">Unpin note</string>
+    <string name="note_pinned_badge">Pinned</string>
+    <string name="note_convert_to_task">Create task from note</string>
+    <string name="note_converted_to_task_toast">Task created from note</string>
+    <string name="note_checklist_clear_completed">Clear completed</string>
+    <string name="note_checklist_add_placeholder">Add item…</string>
+    <string name="note_clear_date">Remove date</string>
+    <string name="note_meta_created">Created: %s</string>
+    <string name="note_meta_updated">Updated: %s</string>
+    <string name="note_meta_due">Due: %s</string>
+    <string name="note_delete_confirm_title">Delete note?</string>
+    <string name="note_delete_confirm_message">This note will be permanently deleted.</string>
+    <string name="note_file_attached">File attached</string>
+    <string name="note_file_attach_error">Could not attach file</string>
+    <string name="note_exported_toast">Note exported</string>
+    <string name="dont_save">Don’t save</string>
 </resources>
