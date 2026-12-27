@@ -72,6 +72,8 @@ data class AnalyticsUiState(
     val selectedPreset: AnalyticsPeriodPreset = AnalyticsPeriodPreset.TODAY,
     val startDate: LocalDate = LocalDate.now(),
     val endDate: LocalDate = LocalDate.now(),
+    val availableCategories: List<Category> = emptyList(),
+    val selectedCategoryIds: Set<String> = emptySet(),
     val categoryDistribution: List<CategoryDistribution> = emptyList(),
     val categoryBalance: CategoryBalanceSummary = CategoryBalanceSummary(0, 0, 0L, 0L, emptyList()),
     val tasksInRange: List<Task> = emptyList(),
@@ -102,6 +104,7 @@ class AnalyticsViewModel @Inject constructor(
             end = LocalDate.now()
         )
     )
+    private val _selectedCategoryIds = MutableStateFlow<Set<String>>(emptySet())
 
     private val dateLabelFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.getDefault())
 
@@ -111,15 +114,22 @@ class AnalyticsViewModel @Inject constructor(
     private val combinedState = combine(
         _selectedPreset,
         _currentRange,
+        _selectedCategoryIds,
         tasksFlow.catch { emit(emptyList()) },
         categoriesFlow.catch { emit(emptyList()) }
-    ) { preset, range, tasks, categories ->
+    ) { preset, range, selectedCatIds, tasks, categories ->
         val normalizedRange = range.ensureOrder()
         val startDateTime = normalizedRange.start.atStartOfDay()
         val endDateTime = normalizedRange.end.plusDays(1).atStartOfDay()
         val categoriesMap = categories.associateBy { it.id }
+        val activeTaskCategories = categories.filter { !it.isArchived && it.forTasks }
 
-        val tasksInRange = tasks.filterNotNull().filter { task ->
+        val scopedTasks = tasks.filterNotNull().let { all ->
+            if (selectedCatIds.isEmpty()) all
+            else all.filter { it.categoryId in selectedCatIds }
+        }
+
+        val tasksInRange = scopedTasks.filter { task ->
             val point = task.startDateTime ?: task.createdAt
             point != null && point.isAfter(startDateTime.minusNanos(1)) && point.isBefore(endDateTime)
         }
@@ -144,7 +154,7 @@ class AnalyticsViewModel @Inject constructor(
         }
 
         val now = LocalDateTime.now()
-        val overdueTasks = tasks.filterNotNull().filter { task ->
+        val overdueTasks = scopedTasks.filter { task ->
             task.status == TaskStatus.PENDING && isTaskOverdue(task, now)
         }
         val overdueDistribution = try {
@@ -173,9 +183,8 @@ class AnalyticsViewModel @Inject constructor(
 
         val completionStats = try {
             buildCompletionStats(
-                preset = preset,
                 normalizedRange = normalizedRange,
-                tasks = tasks.filterNotNull()
+                tasks = scopedTasks
             )
         } catch (e: Exception) {
             null
@@ -191,6 +200,8 @@ class AnalyticsViewModel @Inject constructor(
             selectedPreset = preset,
             startDate = normalizedRange.start,
             endDate = normalizedRange.end,
+            availableCategories = activeTaskCategories,
+            selectedCategoryIds = selectedCatIds,
             categoryDistribution = distribution,
             categoryBalance = categoryBalance,
             tasksInRange = tasksInRange,
@@ -208,6 +219,18 @@ class AnalyticsViewModel @Inject constructor(
         started = kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000),
         initialValue = AnalyticsUiState()
     )
+
+    fun toggleCategoryFilter(categoryId: String) {
+        _selectedCategoryIds.update { current ->
+            if (categoryId in current) current - categoryId else current + categoryId
+        }
+    }
+
+    fun resetFilters() {
+        _selectedPreset.value = AnalyticsPeriodPreset.TODAY
+        _currentRange.value = presetRange(AnalyticsPeriodPreset.TODAY)
+        _selectedCategoryIds.value = emptySet()
+    }
 
     fun selectPreset(preset: AnalyticsPeriodPreset) {
         if (preset == AnalyticsPeriodPreset.CUSTOM) {
@@ -286,24 +309,13 @@ class AnalyticsViewModel @Inject constructor(
     }
 
     private fun buildCompletionStats(
-        preset: AnalyticsPeriodPreset,
         normalizedRange: DateRange,
         tasks: List<Task>
     ): CompletionStats? {
-        val statsRange = when (preset) {
-            AnalyticsPeriodPreset.CUSTOM -> normalizedRange.ensureOrder()
-            AnalyticsPeriodPreset.TODAY -> {
-                val today = LocalDate.now()
-                DateRange(today, today)
-            }
-            else -> {
-                val today = LocalDate.now()
-                DateRange(today, today)
-            }
-        }
+        val statsRange = normalizedRange.ensureOrder()
         val startDateTime = statsRange.start.atStartOfDay()
         val endDateTime = statsRange.end.plusDays(1).atStartOfDay()
-        val tasksForStats = tasks.filterNotNull().filter { task ->
+        val tasksForStats = tasks.filter { task ->
             val point = task.startDateTime ?: task.createdAt
             point != null && point.isAfter(startDateTime.minusNanos(1)) && point.isBefore(endDateTime)
         }

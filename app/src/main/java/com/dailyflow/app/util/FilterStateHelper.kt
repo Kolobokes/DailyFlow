@@ -136,4 +136,14 @@ object FilterStateHelper {
         if (!selectedTag.isNullOrBlank()) count++
         return count
     }
+
+    fun countActiveAnalyticsFilters(
+        isPeriodNonDefault: Boolean,
+        selectedCategoryCount: Int
+    ): Int {
+        var count = 0
+        if (isPeriodNonDefault) count++
+        count += selectedCategoryCount
+        return count
+    }
 }

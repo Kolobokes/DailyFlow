@@ -118,5 +118,7 @@ class FilterStateHelperTest {
         )
         assertEquals(2, FilterStateHelper.countActiveDayLensFilters("work", null, true))
         assertEquals(3, FilterStateHelper.countActiveOverdueFilters(today, 1, "urgent"))
+        assertEquals(3, FilterStateHelper.countActiveAnalyticsFilters(isPeriodNonDefault = true, selectedCategoryCount = 2))
+        assertEquals(0, FilterStateHelper.countActiveAnalyticsFilters(isPeriodNonDefault = false, selectedCategoryCount = 0))
     }
 }

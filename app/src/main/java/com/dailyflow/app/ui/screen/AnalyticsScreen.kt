@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Card
@@ -68,8 +70,14 @@ import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
+import com.dailyflow.app.ui.components.ActiveFilterPillData
 import com.dailyflow.app.ui.components.CategoryAvatar
+import com.dailyflow.app.ui.components.CategoryIcon
+import com.dailyflow.app.ui.components.CompactFilterBar
+import com.dailyflow.app.ui.components.FilterSheetSection
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.QuickFilterChipData
+import com.dailyflow.app.ui.components.UnifiedFilterBottomSheet
 import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.CategoryColorPalette
@@ -84,6 +92,7 @@ import com.dailyflow.app.ui.viewmodel.OverdueTaskItem
 import com.dailyflow.app.ui.viewmodel.WorkloadHeatmapCell
 import com.dailyflow.app.util.CategoryBalanceAnalytics
 import com.dailyflow.app.util.CategoryTimeSlice
+import com.dailyflow.app.util.FilterStateHelper
 import java.time.Instant
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -92,7 +101,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AnalyticsScreen(
     navController: NavController,
@@ -100,6 +109,7 @@ fun AnalyticsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
+    val darkTheme = isAppInDarkTheme()
 
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -111,7 +121,78 @@ fun AnalyticsScreen(
 
     val showStartPicker = remember { mutableStateOf(false) }
     val showEndPicker = remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     var drillDownSlice by remember { mutableStateOf<CategoryTimeSlice?>(null) }
+
+    val activeFilterCount = remember(uiState.selectedPreset, uiState.selectedCategoryIds) {
+        FilterStateHelper.countActiveAnalyticsFilters(
+            isPeriodNonDefault = uiState.selectedPreset != AnalyticsPeriodPreset.TODAY,
+            selectedCategoryCount = uiState.selectedCategoryIds.size
+        )
+    }
+
+    val quickPeriodChips = listOf(
+        QuickFilterChipData(
+            key = "today",
+            label = stringResource(R.string.analytics_period_today),
+            selected = uiState.selectedPreset == AnalyticsPeriodPreset.TODAY,
+            onClick = { viewModel.selectPreset(AnalyticsPeriodPreset.TODAY) }
+        ),
+        QuickFilterChipData(
+            key = "week",
+            label = stringResource(R.string.analytics_period_week),
+            selected = uiState.selectedPreset == AnalyticsPeriodPreset.WEEK,
+            onClick = { viewModel.selectPreset(AnalyticsPeriodPreset.WEEK) }
+        ),
+        QuickFilterChipData(
+            key = "month",
+            label = stringResource(R.string.analytics_period_month),
+            selected = uiState.selectedPreset == AnalyticsPeriodPreset.MONTH,
+            onClick = { viewModel.selectPreset(AnalyticsPeriodPreset.MONTH) }
+        )
+    )
+
+    val activePills = buildList {
+        if (uiState.selectedPreset in listOf(
+                AnalyticsPeriodPreset.QUARTER,
+                AnalyticsPeriodPreset.YEAR,
+                AnalyticsPeriodPreset.CUSTOM
+            )
+        ) {
+            val periodLabel = when (uiState.selectedPreset) {
+                AnalyticsPeriodPreset.QUARTER -> stringResource(R.string.analytics_period_quarter)
+                AnalyticsPeriodPreset.YEAR -> stringResource(R.string.analytics_period_year)
+                AnalyticsPeriodPreset.CUSTOM -> "${uiState.startDate.formatForDisplay()} — ${uiState.endDate.formatForDisplay()}"
+                else -> ""
+            }
+            add(
+                ActiveFilterPillData(
+                    key = "analytics_period",
+                    label = periodLabel,
+                    onRemove = { viewModel.selectPreset(AnalyticsPeriodPreset.TODAY) }
+                )
+            )
+        }
+        uiState.selectedCategoryIds.forEach { catId ->
+            val cat = uiState.availableCategories.find { it.id == catId }
+            if (cat != null) {
+                val catContent = CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                val catContainer = CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                add(
+                    ActiveFilterPillData(
+                        key = "analytics_cat_${cat.id}",
+                        label = cat.name,
+                        containerColor = catContainer,
+                        contentColor = catContent,
+                        leadingContent = {
+                            CategoryIcon(iconKey = cat.icon, tint = catContent, size = 14.dp)
+                        },
+                        onRemove = { viewModel.toggleCategoryFilter(cat.id) }
+                    )
+                )
+            }
+        }
+    }
 
     val hasBg = LocalHasActiveBackground.current
     val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
@@ -141,12 +222,53 @@ fun AnalyticsScreen(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            PeriodSelection(
-                uiState = uiState,
-                onPresetSelected = { preset -> viewModel.selectPreset(preset) },
-                onStartClick = { showStartPicker.value = true },
-                onEndClick = { showEndPicker.value = true }
+            CompactFilterBar(
+                activeFilterCount = activeFilterCount,
+                onOpenFilters = { showFilterSheet = true },
+                onResetAll = { viewModel.resetFilters() },
+                quickChips = quickPeriodChips,
+                activePills = activePills
             )
+
+            if (uiState.selectedPreset == AnalyticsPeriodPreset.CUSTOM) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { showStartPicker.value = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.analytics_start_date)}: ${uiState.startDate.formatForDisplay()}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { showEndPicker.value = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.analytics_end_date)}: ${uiState.endDate.formatForDisplay()}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(
+                        R.string.analytics_selected_period,
+                        uiState.startDate.formatForDisplay(),
+                        uiState.endDate.formatForDisplay()
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             CompletionReportCard(stats = uiState.completionStats)
 
@@ -162,6 +284,112 @@ fun AnalyticsScreen(
                 uiState = uiState,
                 onViewAll = { navController.navigate(Screen.OverdueTasks.route) }
             )
+        }
+    }
+
+    if (showFilterSheet) {
+        UnifiedFilterBottomSheet(
+            title = stringResource(R.string.filters_sheet_title),
+            activeFilterCount = activeFilterCount,
+            resultCountText = stringResource(R.string.filters_show_results, uiState.totalTasks),
+            onReset = { viewModel.resetFilters() },
+            onDismiss = { showFilterSheet = false }
+        ) {
+            FilterSheetSection(
+                title = stringResource(R.string.analytics_period_label),
+                icon = Icons.Default.CalendarMonth
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AnalyticsPeriodPreset.values().forEach { preset ->
+                        FilterChip(
+                            selected = uiState.selectedPreset == preset,
+                            onClick = { viewModel.selectPreset(preset) },
+                            shape = RoundedCornerShape(12.dp),
+                            label = {
+                                Text(
+                                    text = stringResource(
+                                        when (preset) {
+                                            AnalyticsPeriodPreset.TODAY -> R.string.analytics_period_today
+                                            AnalyticsPeriodPreset.WEEK -> R.string.analytics_period_week
+                                            AnalyticsPeriodPreset.MONTH -> R.string.analytics_period_month
+                                            AnalyticsPeriodPreset.QUARTER -> R.string.analytics_period_quarter
+                                            AnalyticsPeriodPreset.YEAR -> R.string.analytics_period_year
+                                            AnalyticsPeriodPreset.CUSTOM -> R.string.analytics_period_custom
+                                        }
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+                if (uiState.selectedPreset == AnalyticsPeriodPreset.CUSTOM) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { showStartPicker.value = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.analytics_start_date)}: ${uiState.startDate.formatForDisplay()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { showEndPicker.value = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.analytics_end_date)}: ${uiState.endDate.formatForDisplay()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.availableCategories.isNotEmpty()) {
+                FilterSheetSection(
+                    title = stringResource(R.string.filters_section_categories),
+                    icon = Icons.AutoMirrored.Filled.Label
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        uiState.availableCategories.forEach { cat ->
+                            val isSelected = cat.id in uiState.selectedCategoryIds
+                            val contentColor = remember(cat.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                            }
+                            val containerColor = remember(cat.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                            }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.toggleCategoryFilter(cat.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    CategoryIcon(iconKey = cat.icon, tint = contentColor, size = 15.dp)
+                                },
+                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = containerColor,
+                                    selectedLabelColor = contentColor
+                                ),
+                                label = { Text(cat.name, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -264,84 +492,6 @@ fun AnalyticsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun PeriodSelection(
-    uiState: AnalyticsUiState,
-    onPresetSelected: (AnalyticsPeriodPreset) -> Unit,
-    onStartClick: () -> Unit,
-    onEndClick: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.analytics_period_label),
-            style = MaterialTheme.typography.titleMedium
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AnalyticsPeriodPreset.values().forEach { preset ->
-                FilterChip(
-                    selected = uiState.selectedPreset == preset,
-                    onClick = { onPresetSelected(preset) },
-                    label = {
-                        Text(
-                            text = stringResource(
-                                when (preset) {
-                                    AnalyticsPeriodPreset.TODAY -> R.string.analytics_period_today
-                                    AnalyticsPeriodPreset.WEEK -> R.string.analytics_period_week
-                                    AnalyticsPeriodPreset.MONTH -> R.string.analytics_period_month
-                                    AnalyticsPeriodPreset.QUARTER -> R.string.analytics_period_quarter
-                                    AnalyticsPeriodPreset.YEAR -> R.string.analytics_period_year
-                                    AnalyticsPeriodPreset.CUSTOM -> R.string.analytics_period_custom
-                                }
-                            )
-                        )
-                    }
-                )
-            }
-        }
-
-        if (uiState.selectedPreset == AnalyticsPeriodPreset.CUSTOM) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = onStartClick,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = stringResource(R.string.analytics_start_date) + ": " +
-                                uiState.startDate.formatForDisplay()
-                    )
-                }
-                androidx.compose.material3.OutlinedButton(
-                    onClick = onEndClick,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = stringResource(R.string.analytics_end_date) + ": " +
-                                uiState.endDate.formatForDisplay()
-                    )
-                }
-            }
-        } else {
-            Text(
-                text = stringResource(
-                    R.string.analytics_selected_period,
-                    uiState.startDate.formatForDisplay(),
-                    uiState.endDate.formatForDisplay()
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
 @Composable
 private fun CompletionReportCard(stats: CompletionStats?) {
     Card {
@@ -390,7 +540,7 @@ private fun CompletionReportCard(stats: CompletionStats?) {
                     }
 
                     LinearProgressIndicator(
-                        progress = progress,
+                        progress = { progress },
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
