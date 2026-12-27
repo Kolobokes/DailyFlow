@@ -644,4 +644,17 @@
     <string name="tasks_empty_filtered">По выбранным фильтрам задач нет</string>
     <string name="clear">Очистить</string>
     <string name="close">Закрыть</string>
+
+    <!-- Month Calendar View on Home Screen -->
+    <string name="home_mode_day">День</string>
+    <string name="home_mode_month">Месяц</string>
+    <string name="month_calendar_prev">Предыдущий месяц</string>
+    <string name="month_calendar_next">Следующий месяц</string>
+    <string name="month_calendar_open_day">Открыть день</string>
+    <string name="month_calendar_filter_all">Все (%d)</string>
+    <string name="month_calendar_filter_tasks">Задачи (%d)</string>
+    <string name="month_calendar_filter_notes">Заметки (%d)</string>
+    <string name="month_calendar_empty_day">На этот день пока ничего не запланировано</string>
+    <string name="month_calendar_add_on_day">Добавить на этот день</string>
+    <string name="month_calendar_summary">Задач: %1$d · Заметок: %2$d</string>
 </resources>

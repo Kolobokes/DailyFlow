@@ -648,4 +648,17 @@
     <string name="tasks_empty_filtered">No tasks match your filters</string>
     <string name="clear">Clear</string>
     <string name="close">Close</string>
+
+    <!-- Month Calendar View on Home Screen -->
+    <string name="home_mode_day">Day</string>
+    <string name="home_mode_month">Month</string>
+    <string name="month_calendar_prev">Previous month</string>
+    <string name="month_calendar_next">Next month</string>
+    <string name="month_calendar_open_day">Open timeline</string>
+    <string name="month_calendar_filter_all">All (%d)</string>
+    <string name="month_calendar_filter_tasks">Tasks (%d)</string>
+    <string name="month_calendar_filter_notes">Notes (%d)</string>
+    <string name="month_calendar_empty_day">Nothing planned for this day</string>
+    <string name="month_calendar_add_on_day">Add for this day</string>
+    <string name="month_calendar_summary">%1$d tasks · %2$d notes</string>
 </resources>

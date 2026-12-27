@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import javax.inject.Inject
@@ -204,6 +205,9 @@ class HomeViewModel @Inject constructor(
     private val _selectedDate = MutableStateFlow(LocalDateTime.now())
     val selectedDate: StateFlow<LocalDateTime> = _selectedDate.asStateFlow()
 
+    private val _visibleMonth = MutableStateFlow(YearMonth.now())
+    val visibleMonth: StateFlow<YearMonth> = _visibleMonth.asStateFlow()
+
     init {
         viewModelScope.launch {
             while (true) {
@@ -305,6 +309,35 @@ class HomeViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val monthTasks: StateFlow<List<Task>> = visibleMonth
+        .flatMapLatest { ym ->
+            taskRepository.getTasksForDateRange(
+                ym.atDay(1).atStartOfDay(),
+                ym.plusMonths(1).atDay(1).atStartOfDay()
+            )
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val monthNotes: StateFlow<List<Note>> = combine(
+        visibleMonth,
+        noteRepository.getAllNotes()
+    ) { ym, allNotes ->
+        val start = ym.atDay(1)
+        val end = ym.atEndOfMonth()
+        allNotes.filter { note ->
+            val date = note.dateTime?.toLocalDate()
+            date != null && !date.isBefore(start) && !date.isAfter(end)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val overdueTasks: StateFlow<List<Task>> = taskRepository.getOverdueTasks()
         .stateIn(
             scope = viewModelScope,
@@ -377,10 +410,25 @@ class HomeViewModel @Inject constructor(
 
     fun updateSelectedDate(date: LocalDateTime) {
         _selectedDate.value = date
+        _visibleMonth.value = YearMonth.from(date.toLocalDate())
     }
 
     fun selectToday() {
-        _selectedDate.value = LocalDateTime.now()
+        val now = LocalDateTime.now()
+        _selectedDate.value = now
+        _visibleMonth.value = YearMonth.from(now.toLocalDate())
+    }
+
+    fun selectPreviousMonth() {
+        _visibleMonth.value = _visibleMonth.value.minusMonths(1)
+    }
+
+    fun selectNextMonth() {
+        _visibleMonth.value = _visibleMonth.value.plusMonths(1)
+    }
+
+    fun selectMonth(yearMonth: YearMonth) {
+        _visibleMonth.value = yearMonth
     }
 
     fun selectNextDay() {

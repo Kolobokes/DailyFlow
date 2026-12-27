@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -66,6 +67,7 @@ import com.dailyflow.app.ui.components.FilterSheetSection
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.ModernPopupMenu
 import com.dailyflow.app.ui.components.ModernPopupMenuItem
+import com.dailyflow.app.ui.components.MonthCalendarView
 import com.dailyflow.app.ui.components.QuickFilterChipData
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
@@ -85,23 +87,16 @@ import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
-import com.himanshoe.kalendar.Kalendar
-import com.himanshoe.kalendar.KalendarEvent
-import com.himanshoe.kalendar.KalendarEvents
-import com.himanshoe.kalendar.KalendarType
-import com.himanshoe.kalendar.color.KalendarColors
-import com.himanshoe.kalendar.ui.firey.DaySelectionMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.datetime.toJavaLocalDate
-import kotlinx.datetime.toKotlinLocalDate
 import java.nio.charset.StandardCharsets
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
@@ -120,10 +115,13 @@ fun HomeScreen(
     onVoiceOpened: () -> Unit = {}
 ) {
     val selectedDate by viewModel.selectedDate.collectAsState()
+    val visibleMonth by viewModel.visibleMonth.collectAsState()
     val tasks by viewModel.tasksForSelectedDate.collectAsState()
+    val monthTasks by viewModel.monthTasks.collectAsState()
     val allActiveTasks by viewModel.allActiveTasks.collectAsState()
     val weekTaskDates by viewModel.weekTaskDates.collectAsState()
     val notes by viewModel.notesForSelectedDate.collectAsState()
+    val monthNotes by viewModel.monthNotes.collectAsState()
     val overdueTasks by viewModel.overdueTasks.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val dailyProgress by viewModel.dailyProgress.collectAsState()
@@ -149,13 +147,12 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var showCalendar by remember { mutableStateOf(false) }
+    var isMonthView by remember { mutableStateOf(false) }
     var showDayLens by remember { mutableStateOf(false) }
     var showDayLensSheet by remember { mutableStateOf(false) }
     var lensCategoryId by remember { mutableStateOf<String?>(null) }
     var lensTag by remember { mutableStateOf<String?>(null) }
     var hideCompletedInLens by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
     var showVoiceCommandSheet by remember { mutableStateOf(false) }
     var pendingVoiceDisambiguation by remember { mutableStateOf<Pair<VoiceCommand, List<Task>>?>(null) }
@@ -225,6 +222,42 @@ fun HomeScreen(
                 val catOk = lensCategoryId == null || task.categoryId == lensCategoryId
                 val tagOk = lensTag == null || task.tags.any { it.equals(lensTag, ignoreCase = true) }
                 val completedOk = !hideCompletedInLens || task.status != TaskStatus.COMPLETED
+                catOk && tagOk && completedOk
+            }
+        }
+    }
+    val displayedMonthTasks = remember(monthTasks, lensCategoryId, lensTag, hideCompletedInLens) {
+        if (!isLensActive) {
+            monthTasks
+        } else {
+            monthTasks.filter { task ->
+                val catOk = lensCategoryId == null || task.categoryId == lensCategoryId
+                val tagOk = lensTag == null || task.tags.any { it.equals(lensTag, ignoreCase = true) }
+                val completedOk = !hideCompletedInLens || task.status != TaskStatus.COMPLETED
+                catOk && tagOk && completedOk
+            }
+        }
+    }
+    val displayedMonthNotes = remember(monthNotes, lensCategoryId, lensTag, hideCompletedInLens) {
+        if (!isLensActive) {
+            monthNotes
+        } else {
+            monthNotes.filter { note ->
+                val catOk = lensCategoryId == null || note.categoryId == lensCategoryId
+                val tagOk = lensTag == null || note.tags.any { it.equals(lensTag, ignoreCase = true) }
+                val completedOk = !hideCompletedInLens || !note.isCompleted
+                catOk && tagOk && completedOk
+            }
+        }
+    }
+    val displayedDayNotes = remember(notes, lensCategoryId, lensTag, hideCompletedInLens) {
+        if (!isLensActive) {
+            notes
+        } else {
+            notes.filter { note ->
+                val catOk = lensCategoryId == null || note.categoryId == lensCategoryId
+                val tagOk = lensTag == null || note.tags.any { it.equals(lensTag, ignoreCase = true) }
+                val completedOk = !hideCompletedInLens || !note.isCompleted
                 catOk && tagOk && completedOk
             }
         }
@@ -482,18 +515,25 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
         ) {
-            // Expressive Header
+            // Expressive Header (single unified Day ↔ Month calendar toggle on date title)
             DayHeaderBar(
                 selectedDate = selectedLocalDate,
-                isToday = isToday,
+                visibleMonth = visibleMonth,
+                isToday = isToday && (!isMonthView || visibleMonth == YearMonth.from(today)),
+                isMonthView = isMonthView,
                 progressPercent = (animatedProgress * 100f).roundToInt(),
                 completedCount = completedTaskCount,
                 totalCount = activeTaskCount,
-                showCalendar = showCalendar,
                 isLensActive = isLensActive,
                 showDayLens = showDayLens,
                 locale = currentLocale,
-                onDateClick = { showDatePicker = true },
+                onToggleMonthView = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!isMonthView) {
+                        viewModel.selectMonth(YearMonth.from(selectedLocalDate))
+                    }
+                    isMonthView = !isMonthView
+                },
                 onTodayClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.selectToday()
@@ -506,7 +546,6 @@ fun HomeScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showVoiceCommandSheet = true
                 },
-                onToggleCalendar = { showCalendar = !showCalendar },
                 onExportPlan = {
                     coroutineScope.launch {
                         val exportText = runCatching {
@@ -521,21 +560,27 @@ fun HomeScreen(
                 }
             )
 
-            // Interactive Week Strip
-            WeekStripBar(
-                selectedDate = selectedLocalDate,
-                today = today,
-                datesWithTasks = weekTaskDates,
-                locale = currentLocale,
-                onSelectDate = { date ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.updateSelectedDate(date.atStartOfDay())
-                },
-                onPreviousWeek = { viewModel.selectPreviousWeek() },
-                onNextWeek = { viewModel.selectNextWeek() }
-            )
+            // Interactive Week Strip (Day mode only)
+            AnimatedVisibility(
+                visible = !isMonthView,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                WeekStripBar(
+                    selectedDate = selectedLocalDate,
+                    today = today,
+                    datesWithTasks = weekTaskDates,
+                    locale = currentLocale,
+                    onSelectDate = { date ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.updateSelectedDate(date.atStartOfDay())
+                    },
+                    onPreviousWeek = { viewModel.selectPreviousWeek() },
+                    onNextWeek = { viewModel.selectNextWeek() }
+                )
+            }
 
-            // Unified Day Lens Filter Bar (Category / #Tag / Hide completed)
+            // Unified Day Lens Filter Bar (works in both Day and Month modes)
             AnimatedVisibility(
                 visible = showDayLens || isLensActive,
                 enter = expandVertically() + fadeIn(),
@@ -596,69 +641,6 @@ fun HomeScreen(
                 )
             }
 
-            // Collapsible full month calendar
-            AnimatedVisibility(
-                visible = showCalendar,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                    val dayNames = remember(currentLocale) {
-                        DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, currentLocale) }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        dayNames.forEachIndexed { index, label ->
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (index >= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Kalendar(
-                        currentDay = selectedLocalDate.toKotlinLocalDate(),
-                        kalendarType = KalendarType.Firey,
-                        showLabel = false,
-                        events = KalendarEvents(
-                            events = tasks.mapNotNull { task ->
-                                task.startDateTime?.toLocalDate()?.let { startDate ->
-                                    KalendarEvent(
-                                        date = startDate.toKotlinLocalDate(),
-                                        eventName = task.title
-                                    )
-                                }
-                            }
-                        ),
-                        kalendarColors = KalendarColors.default(),
-                        daySelectionMode = DaySelectionMode.Single,
-                        onDayClick = { date, _ ->
-                            viewModel.updateSelectedDate(date.toJavaLocalDate().atStartOfDay())
-                            showCalendar = false
-                        },
-                        headerContent = { monthName, year ->
-                            val monthKey = monthName.name
-                            val parsedMonth = runCatching {
-                                java.time.Month.valueOf(monthKey.uppercase(Locale.ROOT))
-                            }.getOrNull()
-                            val displayMonth = parsedMonth?.getDisplayName(TextStyle.FULL, currentLocale)
-                                ?.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(currentLocale) else ch.toString() }
-                                ?: monthKey
-                            Text(
-                                text = "$displayMonth $year",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                    )
-                }
-            }
-
             // Active Focus Session Banner (visible when timer is running/paused in background)
             AnimatedVisibility(
                 visible = focusState.isActiveSession,
@@ -678,179 +660,234 @@ fun HomeScreen(
                 )
             }
 
-            // Hero "Now / Up Next" Card (Material 3 Expressive focal point)
-            if (heroInfo != null) {
-                HeroNowCard(
-                    heroInfo = heroInfo,
-                    category = categories.find { it.id == heroInfo.task.categoryId },
-                    onCardClick = {
-                        navController.navigate(Screen.TaskDetail.createRoute(heroInfo.task.id, null))
-                    },
-                    onFocusClick = {
-                        navController.navigate(Screen.Focus.createRoute(heroInfo.task.id))
-                    },
-                    onShift15Min = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        coroutineScope.launch {
-                            val count = viewModel.shiftScheduleFromTask(heroInfo.task.id, 15L)
-                            if (count > 0) {
-                                snackbarHostState.showSnackbar(context.getString(R.string.home_shift_done, count))
-                            }
+            Crossfade(
+                targetState = isMonthView,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                label = "home_mode_crossfade"
+            ) { monthMode ->
+                if (monthMode) {
+                    MonthCalendarView(
+                        visibleMonth = visibleMonth,
+                        selectedDate = selectedLocalDate,
+                        today = today,
+                        currentDateTime = currentDateTime,
+                        monthTasks = displayedMonthTasks,
+                        monthNotes = displayedMonthNotes,
+                        selectedDayTasks = displayedTasks,
+                        selectedDayNotes = displayedDayNotes,
+                        categories = categories,
+                        locale = currentLocale,
+                        onSelectDate = { date ->
+                            viewModel.updateSelectedDate(date.atStartOfDay())
+                        },
+                        onPreviousMonth = { viewModel.selectPreviousMonth() },
+                        onNextMonth = { viewModel.selectNextMonth() },
+                        onOpenDayTimeline = { date ->
+                            viewModel.updateSelectedDate(date.atStartOfDay())
+                            isMonthView = false
+                        },
+                        onTaskClick = { task ->
+                            navController.navigate(Screen.TaskDetail.createRoute(task.id, null))
+                        },
+                        onTaskToggle = { task, isCompleted ->
+                            viewModel.toggleTaskCompletion(task.id, isCompleted)
+                        },
+                        onTaskDelete = { task -> viewModel.deleteTask(task.id) },
+                        onTaskCancel = { task -> viewModel.cancelTask(task.id) },
+                        onTaskFocus = { task ->
+                            navController.navigate(Screen.Focus.createRoute(task.id))
+                        },
+                        onTaskPostponeTomorrow = { task ->
+                            postponeTaskToTomorrowWithUndo(task)
+                        },
+                        onNoteClick = { note ->
+                            navController.navigate(Screen.NoteDetail.createRoute(note.id, null))
+                        },
+                        onAddForSelectedDate = {
+                            quickAddInitialTime = nextSuggestedStartTime()
+                            showQuickAdd = true
                         }
-                    },
-                    onPostponeTomorrow = {
-                        postponeTaskToTomorrowWithUndo(heroInfo.task)
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-            } else if (activeTaskCount > 0) {
-                DayProgressPill(
-                    progress = animatedProgress,
-                    completedCount = completedTaskCount,
-                    totalCount = activeTaskCount,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-            }
+                    )
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Hero "Now / Up Next" Card (Material 3 Expressive focal point)
+                        if (heroInfo != null) {
+                            HeroNowCard(
+                                heroInfo = heroInfo,
+                                category = categories.find { it.id == heroInfo.task.categoryId },
+                                onCardClick = {
+                                    navController.navigate(Screen.TaskDetail.createRoute(heroInfo.task.id, null))
+                                },
+                                onFocusClick = {
+                                    navController.navigate(Screen.Focus.createRoute(heroInfo.task.id))
+                                },
+                                onShift15Min = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    coroutineScope.launch {
+                                        val count = viewModel.shiftScheduleFromTask(heroInfo.task.id, 15L)
+                                        if (count > 0) {
+                                            snackbarHostState.showSnackbar(context.getString(R.string.home_shift_done, count))
+                                        }
+                                    }
+                                },
+                                onPostponeTomorrow = {
+                                    postponeTaskToTomorrowWithUndo(heroInfo.task)
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        } else if (activeTaskCount > 0) {
+                            DayProgressPill(
+                                progress = animatedProgress,
+                                completedCount = completedTaskCount,
+                                totalCount = activeTaskCount,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
 
-            // Compact tonal badges for overdue tasks and day notes
-            if (overdueTasks.isNotEmpty() || notes.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (overdueTasks.isNotEmpty()) {
-                        Surface(
-                            onClick = { navController.navigate(Screen.OverdueTasks.route) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
+                        // Compact tonal badges for overdue tasks and day notes
+                        if (overdueTasks.isNotEmpty() || notes.isNotEmpty()) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.overdue_count, overdueTasks.size),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
-
-                    if (notes.isNotEmpty()) {
-                        Surface(
-                            onClick = { navController.navigate(Screen.Notes.createRoute(selectedLocalDate.toString())) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.today_notes_count, notes.size),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // All-day Google Calendar events strip
-            if (allDayExternalEvents.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(allDayExternalEvents, key = { "${it.eventId}_${it.calendarId}" }) { event ->
-                        val eventColor = Color(event.color)
-                        Surface(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
+                                if (overdueTasks.isNotEmpty()) {
+                                    Surface(
+                                        onClick = { navController.navigate(Screen.OverdueTasks.route) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Warning,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.overdue_count, overdueTasks.size),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onErrorContainer
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = eventColor.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, eventColor.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Event,
-                                    contentDescription = null,
-                                    tint = eventColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = event.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+
+                                if (notes.isNotEmpty()) {
+                                    Surface(
+                                        onClick = { navController.navigate(Screen.Notes.createRoute(selectedLocalDate.toString())) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Description,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.today_notes_count, notes.size),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            )
+                                        }
+                                    }
+                                }
                             }
+                        }
+
+                        // All-day Google Calendar events strip
+                        if (allDayExternalEvents.isNotEmpty()) {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(allDayExternalEvents, key = { "${it.eventId}_${it.calendarId}" }) { event ->
+                                    val eventColor = Color(event.color)
+                                    Surface(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = eventColor.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, eventColor.copy(alpha = 0.35f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Event,
+                                                contentDescription = null,
+                                                tint = eventColor,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = event.title,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Timeline canvas
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            VerticalTimeline(
+                                tasks = displayedTasks,
+                                externalEvents = if (isLensActive) emptyList() else timedExternalEvents,
+                                categories = categories,
+                                selectedDate = selectedLocalDate,
+                                currentDateTime = currentDateTime,
+                                onTaskClick = { task ->
+                                    navController.navigate(Screen.TaskDetail.createRoute(task.id, null))
+                                },
+                                onExternalEventClick = { event ->
+                                    runCatching {
+                                        context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
+                                    }
+                                },
+                                onToggle = { task, isCompleted ->
+                                    viewModel.toggleTaskCompletion(task.id, isCompleted)
+                                },
+                                onDelete = { task -> viewModel.deleteTask(task.id) },
+                                onCancel = { task -> viewModel.cancelTask(task.id) },
+                                onFocusClick = { task ->
+                                    navController.navigate(Screen.Focus.createRoute(task.id))
+                                },
+                                onPostponeTomorrow = { task ->
+                                    postponeTaskToTomorrowWithUndo(task)
+                                },
+                                onAddTask = { hour ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    quickAddInitialTime = LocalTime.of(hour, 0)
+                                    showQuickAdd = true
+                                }
+                            )
                         }
                     }
                 }
-            }
-
-            // Timeline canvas
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                VerticalTimeline(
-                    tasks = displayedTasks,
-                    externalEvents = if (isLensActive) emptyList() else timedExternalEvents,
-                    categories = categories,
-                    selectedDate = selectedLocalDate,
-                    currentDateTime = currentDateTime,
-                    onTaskClick = { task ->
-                        navController.navigate(Screen.TaskDetail.createRoute(task.id, null))
-                    },
-                    onExternalEventClick = { event ->
-                        runCatching {
-                            context.startActivity(DeviceCalendarRepository.buildOpenEventIntent(event.eventId))
-                        }
-                    },
-                    onToggle = { task, isCompleted ->
-                        viewModel.toggleTaskCompletion(task.id, isCompleted)
-                    },
-                    onDelete = { task -> viewModel.deleteTask(task.id) },
-                    onCancel = { task -> viewModel.cancelTask(task.id) },
-                    onFocusClick = { task ->
-                        navController.navigate(Screen.Focus.createRoute(task.id))
-                    },
-                    onPostponeTomorrow = { task ->
-                        postponeTaskToTomorrowWithUndo(task)
-                    },
-                    onAddTask = { hour ->
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        quickAddInitialTime = LocalTime.of(hour, 0)
-                        showQuickAdd = true
-                    }
-                )
             }
         }
     }
@@ -1073,50 +1110,6 @@ fun HomeScreen(
         )
     }
 
-    if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedLocalDate
-                .atStartOfDay(java.time.ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
-        )
-        val localizedContext = remember(context, currentLocale) {
-            val config = Configuration(context.resources.configuration)
-            config.setLocale(currentLocale)
-            context.createConfigurationContext(config)
-        }
-        val localizedConfiguration = remember(localizedContext) { localizedContext.resources.configuration }
-
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        val selected = java.time.Instant.ofEpochMilli(it)
-                            .atZone(java.time.ZoneId.systemDefault())
-                            .toLocalDate()
-                        viewModel.updateSelectedDate(selected.atStartOfDay())
-                    }
-                    showDatePicker = false
-                }) {
-                    Text(stringResource(R.string.ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        ) {
-            CompositionLocalProvider(
-                LocalContext provides localizedContext,
-                LocalConfiguration provides localizedConfiguration
-            ) {
-                DatePicker(state = datePickerState)
-            }
-        }
-    }
-
     if (showRecurringActionDialog && recurringDialogState != null) {
         val state = recurringDialogState!!
         val isDelete = state.actionType == RecurringActionType.DELETE
@@ -1170,23 +1163,30 @@ fun HomeScreen(
 @Composable
 private fun DayHeaderBar(
     selectedDate: LocalDate,
+    visibleMonth: YearMonth,
     isToday: Boolean,
+    isMonthView: Boolean,
     progressPercent: Int,
     completedCount: Int,
     totalCount: Int,
-    showCalendar: Boolean,
     isLensActive: Boolean,
     showDayLens: Boolean,
     locale: Locale,
-    onDateClick: () -> Unit,
+    onToggleMonthView: () -> Unit,
     onTodayClick: () -> Unit,
     onToggleLens: () -> Unit,
     onVoiceClick: () -> Unit,
-    onToggleCalendar: () -> Unit,
     onExportPlan: () -> Unit
 ) {
-    val dateTitle = remember(selectedDate, locale) {
-        selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+    val headerTitle = remember(selectedDate, visibleMonth, isMonthView, locale) {
+        if (isMonthView) {
+            val monthName = visibleMonth.month
+                .getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+            "$monthName ${visibleMonth.year}"
+        } else {
+            selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", locale))
+        }
     }
     val dayOfWeek = remember(selectedDate, locale) {
         selectedDate.dayOfWeek
@@ -1204,34 +1204,36 @@ private fun DayHeaderBar(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onDateClick)
+                .clickable(onClick = onToggleMonthView)
                 .padding(vertical = 2.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = dateTitle,
+                    text = headerTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isToday) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
+                Icon(
+                    imageVector = if (isMonthView) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (isMonthView) {
+                        stringResource(R.string.home_mode_day)
+                    } else {
+                        stringResource(R.string.home_mode_month)
+                    },
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
-            val subtitle = if (totalCount > 0) {
-                "$dayOfWeek · ${stringResource(R.string.home_day_progress_percent, progressPercent)}"
-            } else {
-                dayOfWeek
+            val subtitle = when {
+                isMonthView -> stringResource(R.string.home_mode_month)
+                totalCount > 0 -> "$dayOfWeek · ${stringResource(R.string.home_day_progress_percent, progressPercent)}"
+                else -> dayOfWeek
             }
             Text(
                 text = subtitle,
@@ -1255,7 +1257,7 @@ private fun DayHeaderBar(
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
-        } else if (totalCount > 0) {
+        } else if (!isMonthView && totalCount > 0) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer
@@ -1286,14 +1288,6 @@ private fun DayHeaderBar(
                 imageVector = Icons.Default.Mic,
                 contentDescription = stringResource(R.string.voice_input_cd),
                 tint = MaterialTheme.colorScheme.primary
-            )
-        }
-
-        IconButton(onClick = onToggleCalendar) {
-            Icon(
-                imageVector = if (showCalendar) Icons.Default.ExpandLess else Icons.Default.CalendarMonth,
-                contentDescription = if (showCalendar) stringResource(R.string.collapse_calendar) else stringResource(R.string.expand_calendar),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
