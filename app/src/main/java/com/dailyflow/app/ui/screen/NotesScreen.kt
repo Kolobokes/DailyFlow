@@ -1,44 +1,55 @@
 package com.dailyflow.app.ui.screen
 
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.navigation.compose.currentBackStackEntryAsState
-import com.dailyflow.app.data.model.Note
+import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.ui.components.CategoryBadgePill
 import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.TagPillsRow
 import com.dailyflow.app.ui.components.isAppInDarkTheme
-import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.navigation.Screen
+import com.dailyflow.app.ui.theme.CategoryColorPalette
+import com.dailyflow.app.ui.theme.CompletedColor
 import com.dailyflow.app.ui.viewmodel.NotesViewModel
+import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.SubtasksHelper
 import java.time.format.DateTimeFormatter
-import androidx.compose.ui.res.stringResource
-import com.dailyflow.app.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,13 +61,21 @@ fun NotesScreen(navController: NavController) {
     val availableTags by viewModel.availableTags.collectAsState()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsState()
     val selectedTag by viewModel.selectedTag.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
     val showCompleted by viewModel.showCompleted.collectAsState()
     val hasDateFilter = viewModel.hasDateFilter
+
     var menuExpanded by remember { mutableStateOf(false) }
-    
-    val backStackEntry by navController.currentBackStackEntryAsState()
+    var showSearchBar by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val previousEntry = navController.previousBackStackEntry
     val showBackButton = hasDateFilter || (previousEntry != null && previousEntry.destination.route == Screen.Home.route)
+
+    val (pinnedNotes, otherNotes) = remember(filteredNotes) {
+        NoteActionsHelper.partitionPinned(filteredNotes)
+    }
 
     val hasBg = LocalHasActiveBackground.current
     val scaffoldBg = if (hasBg) Color.Transparent else MaterialTheme.colorScheme.background
@@ -65,16 +84,35 @@ fun NotesScreen(navController: NavController) {
         containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.nav_notes)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.nav_notes),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            if (showSearchBar && searchQuery.isNotEmpty()) {
+                                viewModel.updateSearchQuery("")
+                            }
+                            showSearchBar = !showSearchBar
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (showSearchBar) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = stringResource(R.string.notes_search_hint),
+                            tint = if (showSearchBar || searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
@@ -94,33 +132,66 @@ fun NotesScreen(navController: NavController) {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { 
-                val categoryId = if (selectedCategoryId != null && selectedCategoryId != "") selectedCategoryId else null
-                navController.navigate(Screen.NoteDetail.createRoute(null, categoryId)) 
-            }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_note))
-            }
+            ExtendedFloatingActionButton(
+                onClick = {
+                    val categoryId = selectedCategoryId?.takeIf { it.isNotBlank() }
+                    navController.navigate(Screen.NoteDetail.createRoute(null, categoryId))
+                },
+                shape = RoundedCornerShape(20.dp),
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.new_note), fontWeight = FontWeight.SemiBold) }
+            )
         }
     ) { paddingValues ->
-        Column(modifier = Modifier
-            .fillMaxSize()
-            .padding(top = paddingValues.calculateTopPadding())) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = paddingValues.calculateTopPadding())
+        ) {
+            // Animated Search Bar
+            AnimatedVisibility(
+                visible = showSearchBar || searchQuery.isNotBlank(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.updateSearchQuery(it) },
+                    placeholder = { Text(stringResource(R.string.notes_search_hint)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            // Category Chips Row
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 item {
                     FilterChip(
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.height(34.dp),
                         selected = selectedCategoryId == null,
                         onClick = { viewModel.selectCategory(null) },
+                        shape = RoundedCornerShape(12.dp),
                         label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
                     )
                 }
-                items(categories) { category ->
+                items(categories, key = { it.id }) { category ->
                     val darkTheme = isAppInDarkTheme()
                     val count = categoryNoteCounts[category.id] ?: 0
                     val catContent = remember(category.color, darkTheme) {
@@ -158,12 +229,13 @@ fun NotesScreen(navController: NavController) {
                 }
             }
 
+            // #Tags Filter Row
             if (availableTags.isNotEmpty()) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp),
+                        .padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -178,15 +250,118 @@ fun NotesScreen(navController: NavController) {
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filteredNotes) { note ->
-                    NoteListItem(note = note, category = categories.find { it.id == note.categoryId }, navController = navController)
+            if (filteredNotes.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (searchQuery.isNotBlank()) Icons.Default.SearchOff else Icons.Default.Description,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = if (searchQuery.isNotBlank()) {
+                                stringResource(R.string.notes_empty_search)
+                            } else {
+                                stringResource(R.string.notes_empty_title)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp)
+                ) {
+                    if (pinnedNotes.isNotEmpty()) {
+                        item(key = "header_pinned") {
+                            NotesSectionLabel(
+                                icon = Icons.Default.PushPin,
+                                title = stringResource(R.string.notes_section_pinned)
+                            )
+                        }
+                        items(pinnedNotes, key = { it.id }) { note ->
+                            val category = categories.find { it.id == note.categoryId }
+                            NoteListItem(
+                                note = note,
+                                category = category,
+                                onOpen = { navController.navigate(Screen.NoteDetail.createRoute(note.id)) },
+                                onTogglePin = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleNotePinned(note)
+                                },
+                                onToggleComplete = { viewModel.toggleNoteCompleted(note) },
+                                onConvertToTask = {
+                                    viewModel.convertNoteToTask(
+                                        note = note,
+                                        category = category,
+                                        fallbackTitle = context.getString(R.string.note_convert_to_task)
+                                    ) { newTaskId ->
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.note_converted_to_task_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        navController.navigate(Screen.TaskDetail.createRoute(newTaskId))
+                                    }
+                                },
+                                onDelete = { viewModel.deleteNote(note) }
+                            )
+                        }
+                        if (otherNotes.isNotEmpty()) {
+                            item(key = "header_other") {
+                                NotesSectionLabel(
+                                    icon = Icons.Default.Description,
+                                    title = stringResource(R.string.notes_section_other),
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    items(otherNotes, key = { it.id }) { note ->
+                        val category = categories.find { it.id == note.categoryId }
+                        NoteListItem(
+                            note = note,
+                            category = category,
+                            onOpen = { navController.navigate(Screen.NoteDetail.createRoute(note.id)) },
+                            onTogglePin = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleNotePinned(note)
+                            },
+                            onToggleComplete = { viewModel.toggleNoteCompleted(note) },
+                            onConvertToTask = {
+                                viewModel.convertNoteToTask(
+                                    note = note,
+                                    category = category,
+                                    fallbackTitle = context.getString(R.string.note_convert_to_task)
+                                ) { newTaskId ->
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.note_converted_to_task_toast),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    navController.navigate(Screen.TaskDetail.createRoute(newTaskId))
+                                }
+                            },
+                            onDelete = { viewModel.deleteNote(note) }
+                        )
+                    }
                 }
             }
         }
@@ -194,73 +369,334 @@ fun NotesScreen(navController: NavController) {
 }
 
 @Composable
-fun NoteListItem(note: Note, category: Category?, navController: NavController) {
-    val alpha = if (note.isCompleted) 0.6f else 1f
+private fun NotesSectionLabel(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun NoteListItem(
+    note: Note,
+    category: Category?,
+    onOpen: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleComplete: () -> Unit,
+    onConvertToTask: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val alpha = if (note.isCompleted) 0.62f else 1f
     val textDecoration = if (note.isCompleted) TextDecoration.LineThrough else null
-
     val darkTheme = isAppInDarkTheme()
-    val cardBg = remember(category?.color, darkTheme) {
-        category?.color?.let { CategoryColorPalette.adaptiveContainerColor(it, darkTheme) }
-    } ?: MaterialTheme.colorScheme.surfaceVariant
+    val hasBg = LocalHasActiveBackground.current
+    var showMenu by remember { mutableStateOf(false) }
 
-    Card(
+    val accentColor = remember(category?.color) {
+        category?.color?.let { CategoryColorPalette.parseColor(it) }
+    } ?: MaterialTheme.colorScheme.primary
+
+    val cardBg = remember(category?.color, darkTheme, hasBg) {
+        category?.color?.let { CategoryColorPalette.adaptiveContainerColor(it, darkTheme) }
+            ?: if (hasBg) {
+                Color.Unspecified
+            } else {
+                Color.Unspecified
+            }
+    }.let { resolved ->
+        if (resolved == Color.Unspecified) {
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (hasBg) 0.88f else 1f)
+        } else {
+            resolved
+        }
+    }
+
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
+    val checklistProgress = remember(note.isChecklist, note.checklistItems) {
+        if (note.isChecklist) SubtasksHelper.progress(note.checklistItems) else SubtasksHelper.progress(emptyList())
+    }
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(alpha)
-            .clickable { navController.navigate(Screen.NoteDetail.createRoute(note.id)) },
-        colors = CardDefaults.cardColors(
-            containerColor = cardBg
-        )
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(20.dp),
+        color = cardBg,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (note.isPinned) accentColor.copy(alpha = 0.45f) else accentColor.copy(alpha = 0.18f)
+        ),
+        tonalElevation = 1.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = note.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textDecoration = textDecoration)
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Header row: Pin + Title + Overflow Menu
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (note.isPinned) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = stringResource(R.string.note_pinned_badge),
+                        tint = accentColor,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .padding(end = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = note.title.ifBlank { stringResource(R.string.note_title_placeholder) },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = textDecoration,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.menu),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (note.isPinned) stringResource(R.string.note_unpin)
+                                    else stringResource(R.string.note_pin)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (note.isPinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onTogglePin()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.note_convert_to_task)) },
+                            leadingIcon = { Icon(Icons.Default.AddTask, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onConvertToTask()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (note.isCompleted) stringResource(R.string.task_return_to_pending)
+                                    else stringResource(R.string.task_mark_done)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (note.isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircleOutline,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onToggleComplete()
+                            }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Body preview (Checklist with progress OR clean 3-line text snippet)
             if (note.isChecklist) {
-                val items = note.checklistItems
-                if (items.isNullOrEmpty()) {
-                    Text(text = note.content, style = MaterialTheme.typography.bodyMedium, maxLines = 5, textDecoration = textDecoration)
+                val items = note.checklistItems.orEmpty()
+                if (checklistProgress.hasItems) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { checklistProgress.fraction },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = if (checklistProgress.completed == checklistProgress.total) CompletedColor else accentColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        Text(
+                            text = "${checklistProgress.completed}/${checklistProgress.total}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (checklistProgress.completed == checklistProgress.total) CompletedColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (items.isEmpty()) {
+                    if (note.content.isNotBlank()) {
+                        Text(
+                            text = note.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            textDecoration = textDecoration,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
                 } else {
-                    items.take(5).forEach { item ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (item.isChecked) Icons.Default.Done else Icons.Default.Circle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        items.take(4).forEach { item ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (item.isChecked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (item.isChecked) CompletedColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = item.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    textDecoration = if (item.isChecked) TextDecoration.LineThrough else textDecoration,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (items.size > 4) {
                             Text(
-                                text = item.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textDecoration = if (item.isChecked) TextDecoration.LineThrough else textDecoration
+                                text = "+${items.size - 4}…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    if (items.size > 5) {
-                        Text("…", style = MaterialTheme.typography.bodySmall)
-                    }
                 }
-            } else {
-                Text(text = note.content, style = MaterialTheme.typography.bodyMedium, maxLines = 5, textDecoration = textDecoration)
-            }
-            
-            if (note.tags.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                TagPillsRow(tags = note.tags, maxVisible = 4)
+            } else if (note.content.isNotBlank()) {
+                Text(
+                    text = note.content.trim(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = textDecoration,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                category?.let {
-                    CategoryBadgePill(
-                        name = it.name,
-                        colorHex = it.color,
-                        iconKey = it.icon
-                    )
+            if (note.tags.isNotEmpty()) {
+                TagPillsRow(
+                    tags = note.tags,
+                    maxVisible = 4,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+
+            // Footer metadata row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    category?.let {
+                        CategoryBadgePill(
+                            name = it.name,
+                            colorHex = it.color,
+                            iconKey = it.icon
+                        )
+                    }
+                    if (!note.attachedFileUri.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.AttachFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
+
                 Column(horizontalAlignment = Alignment.End) {
                     note.dateTime?.let {
-                        Text(text = "До: ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = stringResource(R.string.note_meta_due, it.format(dateFormatter)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    Text(text = "Создано: ${note.createdAt.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    Text(
+                        text = stringResource(R.string.note_meta_created, note.createdAt.format(dateFormatter)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.*
 import com.dailyflow.app.ui.theme.*
+import com.dailyflow.app.util.SubtasksHelper
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -267,6 +268,23 @@ fun TaskCard(
                     )
                 }
 
+                // Optional 1-line description snippet (outside compact timeline blocks)
+                if (!isTimelineCompact && !task.description.isNullOrBlank()) {
+                    Text(
+                        text = task.description.trim().replace("\n", " "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                val subtaskProgress = remember(task.subtasks) { SubtasksHelper.progress(task.subtasks) }
+                val hasReminder = task.reminderEnabled
+                val hasRecurrence = !task.seriesId.isNullOrBlank()
+                val hasAttachment = !task.attachedFileUri.isNullOrBlank()
+                val hasCalendar = task.externalCalendarEventId != null || task.externalCalendarId != null
+
                 if (!isTimelineCompact || timeText.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -306,7 +324,72 @@ fun TaskCard(
                                 )
                             }
                         }
+                        if (!isTimelineCompact) {
+                            if (subtaskProgress.hasItems) {
+                                val allSubtasksDone = subtaskProgress.completed == subtaskProgress.total
+                                val subTint = if (allSubtasksDone) CompletedColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Checklist,
+                                        contentDescription = null,
+                                        tint = subTint,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${subtaskProgress.completed}/${subtaskProgress.total}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = subTint
+                                    )
+                                }
+                            }
+                            if (hasReminder) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            if (hasRecurrence) {
+                                Icon(
+                                    imageVector = Icons.Default.Repeat,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            if (hasAttachment) {
+                                Icon(
+                                    imageVector = Icons.Default.AttachFile,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            if (hasCalendar) {
+                                Icon(
+                                    imageVector = Icons.Default.Event,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                     }
+                }
+                if (!isTimelineCompact && subtaskProgress.hasItems) {
+                    LinearProgressIndicator(
+                        progress = { subtaskProgress.fraction },
+                        modifier = Modifier
+                            .fillMaxWidth(0.65f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = if (subtaskProgress.completed == subtaskProgress.total) CompletedColor else accentColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
                 }
                 if (!isTimelineCompact && task.tags.isNotEmpty()) {
                     TagPillsRow(

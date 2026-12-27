@@ -1,7 +1,9 @@
 package com.dailyflow.app.util
 
 import com.dailyflow.app.data.model.ChecklistItem
+import com.dailyflow.app.data.model.Note
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +81,34 @@ class NoteActionsHelperTest {
         assertTrue(shared.contains("[x] Сделано"))
         assertTrue(shared.contains("[ ] Осталось"))
         assertTrue(shared.contains("#покупки"))
+    }
+
+    @Test
+    fun matchesSearchAndPartitionPinned_searchesTitleBodyChecklistAndTags() {
+        val pinnedNote = Note(
+            id = "n1",
+            title = "Пароли Wi-Fi",
+            content = "Гостевая сеть 1234",
+            tags = listOf("дом", "важное"),
+            isPinned = true
+        )
+        val checklistNote = Note(
+            id = "n2",
+            title = "Покупки",
+            content = "",
+            isChecklist = true,
+            checklistItems = listOf(ChecklistItem("1", "Авокадо", false)),
+            isPinned = false
+        )
+
+        assertTrue(NoteActionsHelper.matchesSearch(pinnedNote, "wi-fi"))
+        assertTrue(NoteActionsHelper.matchesSearch(pinnedNote, "гостевая"))
+        assertTrue(NoteActionsHelper.matchesSearch(pinnedNote, "#важное"))
+        assertTrue(NoteActionsHelper.matchesSearch(checklistNote, "авокадо"))
+        assertFalse(NoteActionsHelper.matchesSearch(checklistNote, "пароль"))
+
+        val (pinned, others) = NoteActionsHelper.partitionPinned(listOf(checklistNote, pinnedNote))
+        assertEquals(listOf("n1"), pinned.map { it.id })
+        assertEquals(listOf("n2"), others.map { it.id })
     }
 }

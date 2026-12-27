@@ -586,4 +586,11 @@
     <string name="note_file_attach_error">Не удалось прикрепить файл</string>
     <string name="note_exported_toast">Заметка экспортирована</string>
     <string name="dont_save">Не сохранять</string>
+
+    <!-- Upgraded Notes List & Search (Stage M3) -->
+    <string name="notes_search_hint">Поиск по заметкам, чек-листам, #тегам…</string>
+    <string name="notes_section_pinned">Закреплённые</string>
+    <string name="notes_section_other">Заметки</string>
+    <string name="notes_empty_title">Заметок пока нет</string>
+    <string name="notes_empty_search">По вашему запросу ничего не найдено</string>
 </resources>

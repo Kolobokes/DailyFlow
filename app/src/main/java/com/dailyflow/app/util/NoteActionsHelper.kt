@@ -1,6 +1,7 @@
 package com.dailyflow.app.util
 
 import com.dailyflow.app.data.model.ChecklistItem
+import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.model.Priority
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
@@ -16,6 +17,25 @@ object NoteActionsHelper {
 
     fun removeCompletedItems(items: List<ChecklistItem>): List<ChecklistItem> {
         return items.filterNot { it.isChecked }
+    }
+
+    /**
+     * Case-insensitive search across note title, body content, checklist items, and #tags.
+     */
+    fun matchesSearch(note: Note, query: String): Boolean {
+        val norm = query.trim().removePrefix("#").lowercase()
+        if (norm.isEmpty()) return true
+        if (note.title.lowercase().contains(norm)) return true
+        if (!note.isChecklist && note.content.lowercase().contains(norm)) return true
+        if (note.checklistItems?.any { it.text.lowercase().contains(norm) } == true) return true
+        if (note.tags.any { it.lowercase().contains(norm) }) return true
+        return false
+    }
+
+    fun partitionPinned(notes: List<Note>): Pair<List<Note>, List<Note>> {
+        val pinned = notes.filter { it.isPinned }
+        val others = notes.filterNot { it.isPinned }
+        return pinned to others
     }
 
     fun buildNoteShareText(

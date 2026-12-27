@@ -7,15 +7,19 @@ import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.NoteRepository
+import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.NoteActionsHelper
 import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
 class NotesViewModel @Inject constructor(
     private val noteRepository: NoteRepository,
+    private val taskRepository: TaskRepository,
     private val categoryRepository: CategoryRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -29,6 +33,9 @@ class NotesViewModel @Inject constructor(
 
     private val _selectedTag = MutableStateFlow<String?>(null)
     val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private val _showCompleted = MutableStateFlow(false)
     val showCompleted: StateFlow<Boolean> = _showCompleted.asStateFlow()
@@ -72,14 +79,16 @@ class NotesViewModel @Inject constructor(
         allNotes,
         selectedCategoryId,
         selectedTag,
+        searchQuery,
         showCompleted
-    ) { notes, categoryId, tag, showCompleted ->
+    ) { notes, categoryId, tag, query, showCompleted ->
         notes.filter { note ->
             val matchesCompleted = showCompleted || !note.isCompleted
             val matchesCategory = categoryId == null || note.categoryId == categoryId
             val matchesTag = tag.isNullOrBlank() || note.tags.any { it.equals(tag, ignoreCase = true) }
-            matchesCompleted && matchesCategory && matchesTag
-        }
+            val matchesQuery = NoteActionsHelper.matchesSearch(note, query)
+            matchesCompleted && matchesCategory && matchesTag && matchesQuery
+        }.sortedByDescending { it.isPinned }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectCategory(categoryId: String?) {
@@ -90,7 +99,52 @@ class NotesViewModel @Inject constructor(
         _selectedTag.value = if (_selectedTag.value.equals(tag, ignoreCase = true)) null else tag
     }
 
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
     fun toggleShowCompleted(show: Boolean) {
         _showCompleted.value = show
+    }
+
+    fun toggleNotePinned(note: Note) {
+        viewModelScope.launch {
+            noteRepository.updateNotePinned(note.id, !note.isPinned)
+        }
+    }
+
+    fun toggleNoteCompleted(note: Note) {
+        viewModelScope.launch {
+            noteRepository.updateNoteCompletion(note.id, !note.isCompleted)
+        }
+    }
+
+    fun deleteNote(note: Note) {
+        viewModelScope.launch {
+            noteRepository.deleteNote(note)
+        }
+    }
+
+    fun convertNoteToTask(
+        note: Note,
+        category: Category?,
+        fallbackTitle: String,
+        onCreated: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val task = NoteActionsHelper.buildTaskFromNote(
+                title = note.title,
+                content = note.content,
+                isChecklist = note.isChecklist,
+                checklistItems = note.checklistItems.orEmpty(),
+                categoryId = category?.takeIf { it.forTasks }?.id,
+                tags = note.tags,
+                noteDateTime = note.dateTime,
+                defaultDurationMinutes = category?.defaultDurationMinutes,
+                fallbackTitle = fallbackTitle
+            )
+            taskRepository.insertTask(task)
+            onCreated(task.id)
+        }
     }
 }

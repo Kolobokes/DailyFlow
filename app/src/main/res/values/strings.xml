@@ -590,4 +590,11 @@
     <string name="note_file_attach_error">Could not attach file</string>
     <string name="note_exported_toast">Note exported</string>
     <string name="dont_save">Don’t save</string>
+
+    <!-- Upgraded Notes List & Search (Stage M3) -->
+    <string name="notes_search_hint">Search notes, checklists, #tags…</string>
+    <string name="notes_section_pinned">Pinned</string>
+    <string name="notes_section_other">Notes</string>
+    <string name="notes_empty_title">No notes yet</string>
+    <string name="notes_empty_search">Nothing matches your search</string>
 </resources>
