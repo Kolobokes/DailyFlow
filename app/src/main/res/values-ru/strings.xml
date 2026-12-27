@@ -593,4 +593,13 @@
     <string name="notes_section_other">Заметки</string>
     <string name="notes_empty_title">Заметок пока нет</string>
     <string name="notes_empty_search">По вашему запросу ничего не найдено</string>
+
+    <!-- Note Formatting & Templates (Stage M4) -->
+    <string name="note_templates_label">Быстрые шаблоны</string>
+    <string name="note_templates_menu">Выбрать шаблон</string>
+    <string name="note_format_bold">Жирный</string>
+    <string name="note_format_heading">Заголовок</string>
+    <string name="note_format_bullet">Список</string>
+    <string name="note_format_timestamp">Вставить время</string>
+    <string name="note_format_divider">Разделитель</string>
 </resources>

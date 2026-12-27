@@ -8,11 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -52,6 +56,7 @@ import com.dailyflow.app.data.model.ChecklistItem
 import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
 import com.dailyflow.app.ui.components.CategoryIcon
+import com.dailyflow.app.ui.components.DetectedLinksBar
 import com.dailyflow.app.ui.components.TagEditorSection
 import com.dailyflow.app.ui.components.VoiceInputButton
 import com.dailyflow.app.ui.components.isAppInDarkTheme
@@ -59,7 +64,10 @@ import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.theme.CompletedColor
 import com.dailyflow.app.ui.viewmodel.NoteDetailViewModel
+import com.dailyflow.app.util.FormattedTextEdit
 import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.NoteFormattingHelper
+import com.dailyflow.app.util.NoteTemplate
 import com.dailyflow.app.util.SubtasksHelper
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
@@ -114,8 +122,10 @@ fun NoteDetailScreen(
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+    val templates = remember(isRussian) { NoteFormattingHelper.buildTemplates(isRussian) }
 
     val datePickerState = rememberDatePickerState()
     val currentNoteId = remember(uiState.note?.id) { uiState.note?.id ?: UUID.randomUUID().toString() }
@@ -326,6 +336,31 @@ fun NoteDetailScreen(
         isChecklist = next
     }
 
+    fun applyTemplate(template: NoteTemplate) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        title = template.title
+        isChecklist = template.isChecklist
+        if (template.isChecklist) {
+            content = TextFieldValue("")
+            checklistItems.clear()
+            checklistItems.addAll(
+                template.checklistItems.map { it.copy(id = UUID.randomUUID().toString()) }
+            )
+        } else {
+            checklistItems.clear()
+            content = TextFieldValue(template.content, TextRange(template.content.length))
+        }
+        newChecklistItemText = ""
+        if (template.defaultTag.isNotBlank() && selectedTags.none { it.equals(template.defaultTag, ignoreCase = true) }) {
+            selectedTags = (selectedTags + template.defaultTag).take(5)
+        }
+    }
+
+    fun applyFormatting(edit: FormattedTextEdit) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        content = TextFieldValue(edit.text, TextRange(edit.selectionStart, edit.selectionEnd))
+    }
+
     fun shareCurrentNote() {
         val shareText = NoteActionsHelper.buildNoteShareText(
             title = title,
@@ -445,6 +480,14 @@ fun NoteDetailScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.note_templates_menu)) },
+                                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showTemplatesDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.task_detail_share)) },
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = {
@@ -522,81 +565,178 @@ fun NoteDetailScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 3.dp
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FilledTonalIconToggleButton(
-                            checked = isChecklist,
-                            onCheckedChange = { toggleChecklistMode() },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Checklist,
-                                contentDescription = stringResource(R.string.checklist),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        VoiceInputButton(
-                            prompt = stringResource(R.string.voice_input_prompt_note),
-                            onResult = { spoken ->
-                                val clean = spoken.trim()
-                                if (clean.isNotEmpty()) {
-                                    if (isChecklist) {
-                                        checklistItems.add(ChecklistItem(UUID.randomUUID().toString(), clean, false))
-                                    } else {
-                                        val next = if (content.text.isBlank()) clean else "${content.text}\n$clean"
-                                        content = TextFieldValue(next, TextRange(next.length))
-                                    }
+                    AnimatedVisibility(visible = !isChecklist) {
+                        Column {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                item(key = "fmt_bold") {
+                                    NoteFormatActionChip(
+                                        label = "B",
+                                        contentDescription = stringResource(R.string.note_format_bold),
+                                        bold = true,
+                                        onClick = {
+                                            applyFormatting(
+                                                NoteFormattingHelper.wrapSelection(
+                                                    content.text,
+                                                    content.selection.start,
+                                                    content.selection.end,
+                                                    "**"
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                                item(key = "fmt_heading") {
+                                    NoteFormatActionChip(
+                                        label = "H",
+                                        contentDescription = stringResource(R.string.note_format_heading),
+                                        bold = true,
+                                        onClick = {
+                                            applyFormatting(
+                                                NoteFormattingHelper.toggleLinePrefix(
+                                                    content.text,
+                                                    content.selection.start,
+                                                    "## "
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                                item(key = "fmt_bullet") {
+                                    NoteFormatActionChip(
+                                        label = "•",
+                                        contentDescription = stringResource(R.string.note_format_bullet),
+                                        onClick = {
+                                            applyFormatting(
+                                                NoteFormattingHelper.toggleLinePrefix(
+                                                    content.text,
+                                                    content.selection.start,
+                                                    "• "
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                                item(key = "fmt_timestamp") {
+                                    NoteFormatActionChip(
+                                        label = "🕒",
+                                        contentDescription = stringResource(R.string.note_format_timestamp),
+                                        onClick = {
+                                            applyFormatting(
+                                                NoteFormattingHelper.insertTimestamp(
+                                                    content.text,
+                                                    content.selection.start
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                                item(key = "fmt_divider") {
+                                    NoteFormatActionChip(
+                                        label = "—",
+                                        contentDescription = stringResource(R.string.note_format_divider),
+                                        onClick = {
+                                            applyFormatting(
+                                                NoteFormattingHelper.insertDivider(
+                                                    content.text,
+                                                    content.selection.start
+                                                )
+                                            )
+                                        }
+                                    )
                                 }
                             }
-                        )
-
-                        IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
-                            Icon(
-                                imageVector = Icons.Default.AttachFile,
-                                contentDescription = stringResource(R.string.note_attach_file),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        IconButton(onClick = { showDatePicker = true }) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarToday,
-                                contentDescription = stringResource(R.string.select_date),
-                                tint = if (dateTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                             )
                         }
                     }
 
-                    FilledTonalButton(
-                        onClick = { convertToTask() },
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AddTask,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.quick_add_tab_task),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilledTonalIconToggleButton(
+                                checked = isChecklist,
+                                onCheckedChange = { toggleChecklistMode() },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Checklist,
+                                    contentDescription = stringResource(R.string.checklist),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            VoiceInputButton(
+                                prompt = stringResource(R.string.voice_input_prompt_note),
+                                onResult = { spoken ->
+                                    val clean = spoken.trim()
+                                    if (clean.isNotEmpty()) {
+                                        if (isChecklist) {
+                                            checklistItems.add(ChecklistItem(UUID.randomUUID().toString(), clean, false))
+                                        } else {
+                                            val next = if (content.text.isBlank()) clean else "${content.text}\n$clean"
+                                            content = TextFieldValue(next, TextRange(next.length))
+                                        }
+                                    }
+                                }
+                            )
+
+                            IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
+                                Icon(
+                                    imageVector = Icons.Default.AttachFile,
+                                    contentDescription = stringResource(R.string.note_attach_file),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            IconButton(onClick = { showDatePicker = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = stringResource(R.string.select_date),
+                                    tint = if (dateTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = { convertToTask() },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddTask,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.quick_add_tab_task),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -793,6 +933,48 @@ fun NoteDetailScreen(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
+            // Quick Templates strip for a brand-new empty note
+            val showQuickTemplates = uiState.isNewNote &&
+                title.isBlank() &&
+                content.text.isBlank() &&
+                checklistItems.isEmpty()
+            AnimatedVisibility(visible = showQuickTemplates) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.note_templates_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(templates, key = { it.id }) { tpl ->
+                            Surface(
+                                onClick = { applyTemplate(tpl) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(text = tpl.emoji, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = tpl.chipLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Document Canvas OR Upgraded Borderless Checklist
             if (isChecklist) {
                 val progress = SubtasksHelper.progress(checklistItems)
@@ -950,6 +1132,14 @@ fun NoteDetailScreen(
                 )
             }
 
+            // Clickable detected URLs, phone numbers, and emails
+            val linksSourceText = if (isChecklist) {
+                checklistItems.joinToString("\n") { it.text }
+            } else {
+                content.text
+            }
+            DetectedLinksBar(sourceText = linksSourceText)
+
             // Attached file preview card (only shown when a file is attached)
             if (attachedFileName != null) {
                 Surface(
@@ -1103,6 +1293,64 @@ fun NoteDetailScreen(
         )
     }
 
+    if (showTemplatesDialog) {
+        AlertDialog(
+            onDismissRequest = { showTemplatesDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.note_templates_label)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    templates.forEach { tpl ->
+                        Surface(
+                            onClick = {
+                                showTemplatesDialog = false
+                                applyTemplate(tpl)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(text = tpl.emoji, style = MaterialTheme.typography.titleMedium)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tpl.chipLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = tpl.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTemplatesDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     if (showDatePicker) {
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -1149,3 +1397,32 @@ private fun parseLegacyChecklist(content: String): List<ChecklistItem> =
             val text = parts.getOrNull(1) ?: parts.lastOrNull() ?: ""
             ChecklistItem(UUID.randomUUID().toString(), text, checked)
         }
+
+@Composable
+private fun NoteFormatActionChip(
+    label: String,
+    contentDescription: String,
+    bold: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.semantics { this.contentDescription = contentDescription }
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 36.dp, minHeight = 30.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}

@@ -51,6 +51,7 @@ import com.dailyflow.app.R
 import com.dailyflow.app.data.model.*
 import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
+import com.dailyflow.app.ui.components.DetectedLinksBar
 import com.dailyflow.app.ui.components.SpinnerTimePicker
 import com.dailyflow.app.ui.components.TagEditorSection
 import com.dailyflow.app.ui.components.VoiceInputButton
@@ -663,6 +664,10 @@ fun TaskDetailScreen(
                         maxLines = 8,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth()
+                    )
+
+                    DetectedLinksBar(
+                        sourceText = listOfNotNull(title, description).joinToString("\n")
                     )
                 }
 
