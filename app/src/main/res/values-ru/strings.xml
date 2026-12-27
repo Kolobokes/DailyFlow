@@ -617,4 +617,30 @@
     <string name="overdue_screen_empty">Нет просроченных задач</string>
     <string name="overdue_move_all_today">Все на сегодня</string>
     <string name="overdue_moved_all_today_snackbar">Перенесено на сегодня: %d</string>
+
+    <!-- Stage P3: Unified Filter System & Search -->
+    <string name="filters_button_label">Фильтры</string>
+    <string name="filters_sheet_title">Фильтры</string>
+    <string name="filters_show_results">Показать (%d)</string>
+    <string name="filters_section_status">Статус</string>
+    <string name="filters_section_period">Дата и период</string>
+    <string name="filters_section_categories">Категории</string>
+    <string name="filters_section_tags">Теги</string>
+    <string name="filters_section_sort">Сортировка</string>
+    <string name="filters_section_note_type">Тип заметки</string>
+    <string name="filters_section_display">Отображение</string>
+    <string name="filters_date_all">Все даты</string>
+    <string name="filters_date_week">Эта неделя</string>
+    <string name="filters_date_pick">Выбрать дату…</string>
+    <string name="filters_sort_by_date">По времени</string>
+    <string name="filters_sort_by_priority">По приоритету</string>
+    <string name="filters_note_type_all">Все</string>
+    <string name="filters_note_type_checklists">Чек-листы</string>
+    <string name="filters_note_type_text">Текстовые</string>
+    <string name="filters_pinned_only">Только закреплённые</string>
+    <string name="filters_hide_completed">Скрыть выполненные</string>
+    <string name="tasks_search_hint">Поиск по задачам, подзадачам, #тегам…</string>
+    <string name="tasks_empty_filtered">По выбранным фильтрам задач нет</string>
+    <string name="clear">Очистить</string>
+    <string name="close">Закрыть</string>
 </resources>

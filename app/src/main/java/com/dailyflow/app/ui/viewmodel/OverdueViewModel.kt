@@ -3,11 +3,13 @@ package com.dailyflow.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
-import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.FilterStateHelper
+import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.TaskPostponeHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,9 +20,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 @HiltViewModel
@@ -32,7 +36,24 @@ class OverdueViewModel @Inject constructor(
     private val _filterDate = MutableStateFlow<LocalDate?>(null)
     val filterDate: StateFlow<LocalDate?> = _filterDate.asStateFlow()
 
+    private val _selectedCategoryIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedCategoryIds: StateFlow<Set<String>> = _selectedCategoryIds.asStateFlow()
+
+    private val _selectedTag = MutableStateFlow<String?>(null)
+    val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
     private val overdueTasks: StateFlow<List<Task>> = taskRepository.getOverdueTasks()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val availableTags: StateFlow<List<String>> = overdueTasks
+        .map { tasks -> TagParser.collectSuggestions(tasks.map { it.tags }, limit = 16) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -41,21 +62,24 @@ class OverdueViewModel @Inject constructor(
 
     val groupedOverdueTasks: StateFlow<Map<LocalDate, List<Task>>> = combine(
         overdueTasks,
-        filterDate
-    ) { tasks, date ->
-        val filteredTasks = if (date != null) {
-            tasks.filter { 
-                val taskDate = it.endDateTime?.toLocalDate() ?: it.startDateTime?.toLocalDate() ?: it.createdAt.toLocalDate()
-                taskDate == date 
-            }
-        } else {
-            tasks
+        filterDate,
+        selectedCategoryIds,
+        selectedTag,
+        searchQuery
+    ) { tasks, date, catIds, tag, query ->
+        val filteredTasks = tasks.filter { task ->
+            val taskDate = task.endDateTime?.toLocalDate()
+                ?: task.startDateTime?.toLocalDate()
+                ?: task.createdAt.toLocalDate()
+            val matchesDate = date == null || taskDate == date
+            val matchesCategory = catIds.isEmpty() || task.categoryId in catIds
+            val matchesTag = tag.isNullOrBlank() || task.tags.any { it.equals(tag, ignoreCase = true) }
+            val matchesSearch = FilterStateHelper.matchesTaskSearch(task, query)
+            matchesDate && matchesCategory && matchesTag && matchesSearch
         }
-        // Группируем по дате окончания задачи (endDateTime) - приоритет endDateTime
         filteredTasks.groupBy { task ->
-            // Используем endDateTime как основной ключ для группировки
-            task.endDateTime?.toLocalDate() 
-                ?: task.startDateTime?.toLocalDate() 
+            task.endDateTime?.toLocalDate()
+                ?: task.startDateTime?.toLocalDate()
                 ?: task.createdAt.toLocalDate()
         }.toSortedMap(compareByDescending { it })
     }.stateIn(
@@ -75,6 +99,33 @@ class OverdueViewModel @Inject constructor(
     val recurringActionDialog: SharedFlow<RecurringActionDialogState> = _recurringActionDialog.asSharedFlow()
 
     private var pendingRecurringAction: PendingRecurringAction? = null
+
+    fun setFilterDate(date: LocalDate?) {
+        _filterDate.value = date
+    }
+
+    fun toggleCategoryFilter(categoryId: String) {
+        val current = _selectedCategoryIds.value
+        _selectedCategoryIds.value = if (categoryId in current) current - categoryId else current + categoryId
+    }
+
+    fun toggleTagFilter(tag: String) {
+        _selectedTag.value = if (_selectedTag.value.equals(tag, ignoreCase = true)) null else tag
+    }
+
+    fun clearTagFilter() {
+        _selectedTag.value = null
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun resetAllFilters() {
+        _filterDate.value = null
+        _selectedCategoryIds.value = emptySet()
+        _selectedTag.value = null
+    }
 
     fun completeTask(taskId: String) {
         viewModelScope.launch {
@@ -103,7 +154,7 @@ class OverdueViewModel @Inject constructor(
 
     fun restoreTask(previousTask: Task) {
         viewModelScope.launch {
-            taskRepository.updateTask(previousTask.copy(updatedAt = java.time.LocalDateTime.now()))
+            taskRepository.updateTask(previousTask.copy(updatedAt = LocalDateTime.now()))
         }
     }
 
@@ -120,21 +171,10 @@ class OverdueViewModel @Inject constructor(
 
     fun restoreTasks(previousTasks: List<Task>) {
         viewModelScope.launch {
-            val now = java.time.LocalDateTime.now()
+            val now = LocalDateTime.now()
             previousTasks.forEach { task ->
                 taskRepository.updateTask(task.copy(updatedAt = now))
             }
-        }
-    }
-
-    fun cycleTaskStatus(taskId: String, currentStatus: TaskStatus) {
-        viewModelScope.launch {
-            val nextStatus = when (currentStatus) {
-                TaskStatus.PENDING -> TaskStatus.COMPLETED
-                TaskStatus.COMPLETED -> TaskStatus.CANCELLED
-                TaskStatus.CANCELLED -> TaskStatus.PENDING
-            }
-            taskRepository.updateTaskStatus(taskId, nextStatus)
         }
     }
 
@@ -175,17 +215,5 @@ class OverdueViewModel @Inject constructor(
 
     fun dismissRecurringActionDialog() {
         pendingRecurringAction = null
-    }
-
-    fun markAllAsCompleted() {
-        viewModelScope.launch {
-            overdueTasks.value.forEach { task ->
-                taskRepository.updateTaskStatus(task.id, TaskStatus.COMPLETED)
-            }
-        }
-    }
-
-    fun setFilterDate(date: LocalDate?) {
-        _filterDate.value = date
     }
 }

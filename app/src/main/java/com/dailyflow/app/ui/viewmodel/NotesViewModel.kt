@@ -8,7 +8,9 @@ import com.dailyflow.app.data.model.Note
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.NoteRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.FilterStateHelper
 import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.NoteTypeFilter
 import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -23,6 +25,14 @@ class NotesViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+
+    private data class NoteFilterCriteria(
+        val categoryId: String?,
+        val tag: String?,
+        val noteType: NoteTypeFilter,
+        val showCompleted: Boolean,
+        val pinnedOnly: Boolean
+    )
 
     private val selectedDate: String? = savedStateHandle.get<String?>("date")
 
@@ -39,6 +49,12 @@ class NotesViewModel @Inject constructor(
 
     private val _showCompleted = MutableStateFlow(false)
     val showCompleted: StateFlow<Boolean> = _showCompleted.asStateFlow()
+
+    private val _noteTypeFilter = MutableStateFlow(NoteTypeFilter.ALL)
+    val noteTypeFilter: StateFlow<NoteTypeFilter> = _noteTypeFilter.asStateFlow()
+
+    private val _pinnedOnly = MutableStateFlow(false)
+    val pinnedOnly: StateFlow<Boolean> = _pinnedOnly.asStateFlow()
 
     private val allNotes: StateFlow<List<Note>> = run {
         val parsedDate = selectedDate
@@ -75,28 +91,66 @@ class NotesViewModel @Inject constructor(
         TagParser.collectSuggestions(visible.map { it.tags }, limit = 20)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val filteredNotes: StateFlow<List<Note>> = combine(
-        allNotes,
+    private val filterCriteria = combine(
         selectedCategoryId,
         selectedTag,
-        searchQuery,
-        showCompleted
-    ) { notes, categoryId, tag, query, showCompleted ->
+        noteTypeFilter,
+        showCompleted,
+        pinnedOnly
+    ) { catId, tag, type, showComp, pinned ->
+        NoteFilterCriteria(catId, tag, type, showComp, pinned)
+    }
+
+    val filteredNotes: StateFlow<List<Note>> = combine(
+        allNotes,
+        filterCriteria,
+        searchQuery
+    ) { notes, criteria, query ->
         notes.filter { note ->
-            val matchesCompleted = showCompleted || !note.isCompleted
-            val matchesCategory = categoryId == null || note.categoryId == categoryId
-            val matchesTag = tag.isNullOrBlank() || note.tags.any { it.equals(tag, ignoreCase = true) }
+            val matchesCompleted = criteria.showCompleted || !note.isCompleted
+            val matchesPinned = !criteria.pinnedOnly || note.isPinned
+            val matchesType = FilterStateHelper.matchesNoteType(note, criteria.noteType)
+            val matchesCategory = criteria.categoryId == null || note.categoryId == criteria.categoryId
+            val matchesTag = criteria.tag.isNullOrBlank() || note.tags.any { it.equals(criteria.tag, ignoreCase = true) }
             val matchesQuery = NoteActionsHelper.matchesSearch(note, query)
-            matchesCompleted && matchesCategory && matchesTag && matchesQuery
+            matchesCompleted && matchesPinned && matchesType && matchesCategory && matchesTag && matchesQuery
         }.sortedByDescending { it.isPinned }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectCategory(categoryId: String?) {
-        _selectedCategoryId.value = categoryId
+        _selectedCategoryId.value = if (_selectedCategoryId.value == categoryId) null else categoryId
+    }
+
+    fun clearCategory() {
+        _selectedCategoryId.value = null
     }
 
     fun toggleTag(tag: String) {
         _selectedTag.value = if (_selectedTag.value.equals(tag, ignoreCase = true)) null else tag
+    }
+
+    fun clearTag() {
+        _selectedTag.value = null
+    }
+
+    fun setNoteTypeFilter(type: NoteTypeFilter) {
+        _noteTypeFilter.value = type
+    }
+
+    fun toggleChecklistsQuickFilter() {
+        _noteTypeFilter.value = if (_noteTypeFilter.value == NoteTypeFilter.CHECKLISTS) {
+            NoteTypeFilter.ALL
+        } else {
+            NoteTypeFilter.CHECKLISTS
+        }
+    }
+
+    fun togglePinnedOnly() {
+        _pinnedOnly.value = !_pinnedOnly.value
+    }
+
+    fun setPinnedOnly(value: Boolean) {
+        _pinnedOnly.value = value
     }
 
     fun updateSearchQuery(query: String) {
@@ -105,6 +159,14 @@ class NotesViewModel @Inject constructor(
 
     fun toggleShowCompleted(show: Boolean) {
         _showCompleted.value = show
+    }
+
+    fun resetAllFilters() {
+        _selectedCategoryId.value = null
+        _selectedTag.value = null
+        _noteTypeFilter.value = NoteTypeFilter.ALL
+        _showCompleted.value = false
+        _pinnedOnly.value = false
     }
 
     fun toggleNotePinned(note: Note) {

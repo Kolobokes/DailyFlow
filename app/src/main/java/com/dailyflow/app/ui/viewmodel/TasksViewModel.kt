@@ -3,13 +3,16 @@ package com.dailyflow.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
-import com.dailyflow.app.data.model.RecurrenceScope
 import com.dailyflow.app.data.repository.CategoryRepository
 import com.dailyflow.app.data.repository.TaskRepository
+import com.dailyflow.app.util.FilterStateHelper
 import com.dailyflow.app.util.TagParser
+import com.dailyflow.app.util.TaskDatePreset
 import com.dailyflow.app.util.TaskPostponeHelper
+import com.dailyflow.app.util.TaskSortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 @HiltViewModel
@@ -35,10 +39,21 @@ class TasksViewModel @Inject constructor(
         const val UNCATEGORIZED_ID = "__UNCATEGORIZED__"
     }
 
-    enum class StatusFilter { ALL, OVERDUE, COMPLETED, CANCELLED }
+    enum class StatusFilter { ALL, ACTIVE, OVERDUE, COMPLETED, CANCELLED }
+
+    private data class CoreCriteria(
+        val status: StatusFilter,
+        val datePreset: TaskDatePreset,
+        val customDate: LocalDate?,
+        val categoryIds: Set<String>,
+        val tag: String?
+    )
 
     private val _filterDate = MutableStateFlow<LocalDate?>(null)
     val filterDate: StateFlow<LocalDate?> = _filterDate.asStateFlow()
+
+    private val _datePreset = MutableStateFlow(TaskDatePreset.ALL)
+    val datePreset: StateFlow<TaskDatePreset> = _datePreset.asStateFlow()
 
     private val _statusFilter = MutableStateFlow(StatusFilter.ALL)
     val statusFilter: StateFlow<StatusFilter> = _statusFilter.asStateFlow()
@@ -48,6 +63,12 @@ class TasksViewModel @Inject constructor(
 
     private val _selectedTag = MutableStateFlow<String?>(null)
     val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _sortOrder = MutableStateFlow(TaskSortOrder.BY_DATE)
+    val sortOrder: StateFlow<TaskSortOrder> = _sortOrder.asStateFlow()
 
     private val allTasks: StateFlow<List<Task>> = taskRepository.getAllTasksSortedByDate()
         .stateIn(
@@ -64,37 +85,58 @@ class TasksViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    val groupedTasks: StateFlow<Map<LocalDate, List<Task>>> = combine(
-        allTasks,
-        filterDate,
+    private val coreCriteria = combine(
         statusFilter,
+        datePreset,
+        filterDate,
         selectedCategoryIds,
         selectedTag
-    ) { tasks, date, statusFilter, catIds, tag ->
-        val now = java.time.LocalDateTime.now()
-        val filteredByStatus = when (statusFilter) {
+    ) { status, preset, customDate, catIds, tag ->
+        CoreCriteria(status, preset, customDate, catIds, tag)
+    }
+
+    val groupedTasks: StateFlow<Map<LocalDate, List<Task>>> = combine(
+        allTasks,
+        coreCriteria,
+        searchQuery,
+        sortOrder
+    ) { tasks, criteria, query, sort ->
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
+        val filteredByStatus = when (criteria.status) {
             StatusFilter.ALL -> tasks
+            StatusFilter.ACTIVE -> tasks.filter { it.status == TaskStatus.PENDING }
             StatusFilter.OVERDUE -> tasks.filter { it.endDateTime?.isBefore(now) == true && it.status == TaskStatus.PENDING }
             StatusFilter.COMPLETED -> tasks.filter { it.status == TaskStatus.COMPLETED }
             StatusFilter.CANCELLED -> tasks.filter { it.status == TaskStatus.CANCELLED }
         }
         val filteredTasks = filteredByStatus.filter { task ->
-            val matchesDate = date?.let { task.startDateTime?.toLocalDate() == it } ?: true
-            val matchesCategory = if (catIds.isEmpty()) {
+            val taskDate = task.startDateTime?.toLocalDate()
+            val matchesDate = FilterStateHelper.matchesDatePreset(
+                date = taskDate,
+                preset = criteria.datePreset,
+                customDate = criteria.customDate,
+                today = today
+            )
+            val matchesCategory = if (criteria.categoryIds.isEmpty()) {
                 true
             } else {
                 val isUncat = task.categoryId.isNullOrBlank()
-                (isUncat && UNCATEGORIZED_ID in catIds) || (!isUncat && task.categoryId in catIds)
+                (isUncat && UNCATEGORIZED_ID in criteria.categoryIds) ||
+                    (!isUncat && task.categoryId in criteria.categoryIds)
             }
-            val matchesTag = if (tag.isNullOrBlank()) {
+            val matchesTag = if (criteria.tag.isNullOrBlank()) {
                 true
             } else {
-                task.tags.any { it.equals(tag, ignoreCase = true) }
+                task.tags.any { it.equals(criteria.tag, ignoreCase = true) }
             }
-            matchesDate && matchesCategory && matchesTag
+            val matchesSearch = FilterStateHelper.matchesTaskSearch(task, query)
+            matchesDate && matchesCategory && matchesTag && matchesSearch
         }
-        filteredTasks.filter { it.startDateTime != null }
+        filteredTasks
+            .filter { it.startDateTime != null }
             .groupBy { it.startDateTime!!.toLocalDate() }
+            .mapValues { (_, dayTasks) -> FilterStateHelper.sortTasksInDayGroup(dayTasks, sort) }
             .toSortedMap(compareByDescending { it })
     }.stateIn(
         scope = viewModelScope,
@@ -111,10 +153,22 @@ class TasksViewModel @Inject constructor(
 
     fun setFilterDate(date: LocalDate?) {
         _filterDate.value = date
+        _datePreset.value = if (date != null) TaskDatePreset.CUSTOM else TaskDatePreset.ALL
+    }
+
+    fun setDatePreset(preset: TaskDatePreset) {
+        _datePreset.value = preset
+        if (preset != TaskDatePreset.CUSTOM) {
+            _filterDate.value = null
+        }
     }
 
     fun setStatusFilter(filter: StatusFilter) {
         _statusFilter.value = filter
+    }
+
+    fun toggleStatusFilter(filter: StatusFilter) {
+        _statusFilter.value = if (_statusFilter.value == filter) StatusFilter.ALL else filter
     }
 
     fun toggleCategoryFilter(categoryId: String) {
@@ -132,6 +186,23 @@ class TasksViewModel @Inject constructor(
 
     fun clearTagFilter() {
         _selectedTag.value = null
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSortOrder(order: TaskSortOrder) {
+        _sortOrder.value = order
+    }
+
+    fun resetAllFilters() {
+        _statusFilter.value = StatusFilter.ALL
+        _datePreset.value = TaskDatePreset.ALL
+        _filterDate.value = null
+        _selectedCategoryIds.value = emptySet()
+        _selectedTag.value = null
+        _sortOrder.value = TaskSortOrder.BY_DATE
     }
 
     private val _recurringActionDialog = MutableSharedFlow<RecurringActionDialogState>()
@@ -154,7 +225,7 @@ class TasksViewModel @Inject constructor(
 
     fun restoreTask(previousTask: Task) {
         viewModelScope.launch {
-            taskRepository.updateTask(previousTask.copy(updatedAt = java.time.LocalDateTime.now()))
+            taskRepository.updateTask(previousTask.copy(updatedAt = LocalDateTime.now()))
         }
     }
 

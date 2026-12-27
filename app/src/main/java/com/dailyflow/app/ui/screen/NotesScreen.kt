@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
@@ -39,26 +40,32 @@ import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Note
+import com.dailyflow.app.ui.components.ActiveFilterPillData
 import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryBadgePill
 import com.dailyflow.app.ui.components.CategoryIcon
+import com.dailyflow.app.ui.components.CompactFilterBar
+import com.dailyflow.app.ui.components.FilterSheetSection
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.ModernActionSheet
-import com.dailyflow.app.ui.components.ModernPopupMenu
-import com.dailyflow.app.ui.components.ModernPopupSwitchItem
 import com.dailyflow.app.ui.components.ModernQuickAction
 import com.dailyflow.app.ui.components.ModernSheetAction
+import com.dailyflow.app.ui.components.QuickFilterChipData
 import com.dailyflow.app.ui.components.TagPillsRow
+import com.dailyflow.app.ui.components.UnifiedFilterBottomSheet
+import com.dailyflow.app.ui.components.UnifiedSearchField
 import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
 import com.dailyflow.app.ui.theme.CategoryColorPalette
 import com.dailyflow.app.ui.theme.CompletedColor
 import com.dailyflow.app.ui.viewmodel.NotesViewModel
+import com.dailyflow.app.util.FilterStateHelper
 import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.NoteTypeFilter
 import com.dailyflow.app.util.SubtasksHelper
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NotesScreen(navController: NavController) {
     val viewModel: NotesViewModel = hiltViewModel()
@@ -70,10 +77,89 @@ fun NotesScreen(navController: NavController) {
     val selectedTag by viewModel.selectedTag.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val showCompleted by viewModel.showCompleted.collectAsState()
+    val noteTypeFilter by viewModel.noteTypeFilter.collectAsState()
+    val pinnedOnly by viewModel.pinnedOnly.collectAsState()
     val hasDateFilter = viewModel.hasDateFilter
 
-    var menuExpanded by remember { mutableStateOf(false) }
     var showSearchBar by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    val darkTheme = isAppInDarkTheme()
+
+    val activeFilterCount = remember(selectedCategoryId, selectedTag, noteTypeFilter, showCompleted, pinnedOnly) {
+        FilterStateHelper.countActiveNoteFilters(
+            selectedCategoryId = selectedCategoryId,
+            selectedTag = selectedTag,
+            noteType = noteTypeFilter,
+            showCompleted = showCompleted,
+            pinnedOnly = pinnedOnly
+        )
+    }
+
+    val quickChips = listOf(
+        QuickFilterChipData(
+            key = "pinned",
+            label = stringResource(R.string.notes_section_pinned),
+            selected = pinnedOnly,
+            icon = Icons.Default.PushPin,
+            onClick = { viewModel.togglePinnedOnly() }
+        ),
+        QuickFilterChipData(
+            key = "checklists",
+            label = stringResource(R.string.filters_note_type_checklists),
+            selected = noteTypeFilter == NoteTypeFilter.CHECKLISTS,
+            icon = Icons.Default.Checklist,
+            onClick = { viewModel.toggleChecklistsQuickFilter() }
+        )
+    )
+
+    val activePills = buildList {
+        if (noteTypeFilter == NoteTypeFilter.TEXT_ONLY) {
+            add(
+                ActiveFilterPillData(
+                    key = "type_text",
+                    label = stringResource(R.string.filters_note_type_text),
+                    onRemove = { viewModel.setNoteTypeFilter(NoteTypeFilter.ALL) }
+                )
+            )
+        }
+        selectedCategoryId?.let { catId ->
+            val cat = categories.find { it.id == catId }
+            if (cat != null) {
+                val catContent = CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                val catContainer = CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                add(
+                    ActiveFilterPillData(
+                        key = "note_cat_${cat.id}",
+                        label = cat.name,
+                        containerColor = catContainer,
+                        contentColor = catContent,
+                        leadingContent = {
+                            CategoryIcon(iconKey = cat.icon, tint = catContent, size = 14.dp)
+                        },
+                        onRemove = { viewModel.clearCategory() }
+                    )
+                )
+            }
+        }
+        if (!selectedTag.isNullOrBlank()) {
+            add(
+                ActiveFilterPillData(
+                    key = "note_tag_$selectedTag",
+                    label = "#$selectedTag",
+                    onRemove = { viewModel.clearTag() }
+                )
+            )
+        }
+        if (showCompleted) {
+            add(
+                ActiveFilterPillData(
+                    key = "note_show_completed",
+                    label = stringResource(R.string.show_completed),
+                    onRemove = { viewModel.toggleShowCompleted(false) }
+                )
+            )
+        }
+    }
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -120,22 +206,6 @@ fun NotesScreen(navController: NavController) {
                             tint = if (showSearchBar || searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
-                        }
-                        ModernPopupMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            ModernPopupSwitchItem(
-                                text = stringResource(R.string.show_completed),
-                                icon = Icons.Default.CheckCircleOutline,
-                                checked = showCompleted,
-                                onCheckedChange = { viewModel.toggleShowCompleted(it) }
-                            )
-                        }
-                    }
                 }
             )
         },
@@ -156,107 +226,22 @@ fun NotesScreen(navController: NavController) {
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
         ) {
-            // Animated Search Bar
-            AnimatedVisibility(
-                visible = showSearchBar || searchQuery.isNotBlank(),
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    placeholder = { Text(stringResource(R.string.notes_search_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
+            UnifiedSearchField(
+                visible = showSearchBar,
+                query = searchQuery,
+                placeholder = stringResource(R.string.notes_search_hint),
+                onQueryChange = { viewModel.updateSearchQuery(it) },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
 
-            // Category Chips Row
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    FilterChip(
-                        modifier = Modifier.height(34.dp),
-                        selected = selectedCategoryId == null,
-                        onClick = { viewModel.selectCategory(null) },
-                        shape = RoundedCornerShape(12.dp),
-                        label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
-                    )
-                }
-                items(categories, key = { it.id }) { category ->
-                    val darkTheme = isAppInDarkTheme()
-                    val count = categoryNoteCounts[category.id] ?: 0
-                    val catContent = remember(category.color, darkTheme) {
-                        CategoryColorPalette.adaptiveContentColor(category.color, darkTheme)
-                    }
-                    val catContainer = remember(category.color, darkTheme) {
-                        CategoryColorPalette.adaptiveContainerColor(category.color, darkTheme)
-                    }
-                    FilterChip(
-                        modifier = Modifier.height(34.dp),
-                        selected = selectedCategoryId == category.id,
-                        onClick = { viewModel.selectCategory(category.id) },
-                        shape = RoundedCornerShape(12.dp),
-                        leadingIcon = {
-                            CategoryIcon(
-                                iconKey = category.icon,
-                                tint = catContent,
-                                size = 15.dp
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = if (count > 0) "${category.name} · $count" else category.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = catContainer,
-                            selectedLabelColor = catContent,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                }
-            }
-
-            // #Tags Filter Row
-            if (availableTags.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(availableTags, key = { "note_tag_${it.lowercase()}" }) { tag ->
-                        FilterChip(
-                            selected = selectedTag.equals(tag, ignoreCase = true),
-                            onClick = { viewModel.toggleTag(tag) },
-                            shape = RoundedCornerShape(10.dp),
-                            label = { Text("#$tag", maxLines = 1) }
-                        )
-                    }
-                }
-            }
+            CompactFilterBar(
+                activeFilterCount = activeFilterCount,
+                onOpenFilters = { showFilterSheet = true },
+                onResetAll = { viewModel.resetAllFilters() },
+                quickChips = quickChips,
+                activePills = activePills,
+                contentPadding = PaddingValues(horizontal = 16.dp)
+            )
 
             if (filteredNotes.isEmpty()) {
                 Box(
@@ -369,6 +354,153 @@ fun NotesScreen(navController: NavController) {
                             },
                             onDelete = { viewModel.deleteNote(note) }
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        UnifiedFilterBottomSheet(
+            title = stringResource(R.string.filters_sheet_title),
+            activeFilterCount = activeFilterCount,
+            resultCountText = stringResource(R.string.filters_show_results, filteredNotes.size),
+            onReset = { viewModel.resetAllFilters() },
+            onDismiss = { showFilterSheet = false }
+        ) {
+            FilterSheetSection(
+                title = stringResource(R.string.filters_section_note_type),
+                icon = Icons.Default.Description
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        NoteTypeFilter.ALL to stringResource(R.string.filters_note_type_all),
+                        NoteTypeFilter.CHECKLISTS to stringResource(R.string.filters_note_type_checklists),
+                        NoteTypeFilter.TEXT_ONLY to stringResource(R.string.filters_note_type_text)
+                    ).forEach { (type, label) ->
+                        FilterChip(
+                            selected = noteTypeFilter == type,
+                            onClick = { viewModel.setNoteTypeFilter(type) },
+                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            if (categories.isNotEmpty()) {
+                FilterSheetSection(
+                    title = stringResource(R.string.filters_section_categories),
+                    icon = Icons.AutoMirrored.Filled.Label
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        categories.forEach { category ->
+                            val count = categoryNoteCounts[category.id] ?: 0
+                            val catContent = remember(category.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContentColor(category.color, darkTheme)
+                            }
+                            val catContainer = remember(category.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContainerColor(category.color, darkTheme)
+                            }
+                            FilterChip(
+                                selected = selectedCategoryId == category.id,
+                                onClick = { viewModel.selectCategory(category.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    CategoryIcon(iconKey = category.icon, tint = catContent, size = 15.dp)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = catContainer,
+                                    selectedLabelColor = catContent
+                                ),
+                                label = {
+                                    Text(
+                                        text = if (count > 0) "${category.name} · $count" else category.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (availableTags.isNotEmpty()) {
+                FilterSheetSection(
+                    title = stringResource(R.string.filters_section_tags),
+                    icon = Icons.Default.Tag
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        availableTags.forEach { tag ->
+                            FilterChip(
+                                selected = selectedTag.equals(tag, ignoreCase = true),
+                                onClick = { viewModel.toggleTag(tag) },
+                                shape = RoundedCornerShape(12.dp),
+                                label = { Text("#$tag", maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            FilterSheetSection(
+                title = stringResource(R.string.filters_section_display),
+                icon = Icons.Default.Visibility
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.filters_pinned_only),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = pinnedOnly,
+                                onCheckedChange = { viewModel.setPinnedOnly(it) }
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.show_completed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = showCompleted,
+                                onCheckedChange = { viewModel.toggleShowCompleted(it) }
+                            )
+                        }
                     }
                 }
             }

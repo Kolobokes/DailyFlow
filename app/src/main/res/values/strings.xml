@@ -621,4 +621,30 @@
     <string name="overdue_screen_empty">No overdue tasks</string>
     <string name="overdue_move_all_today">All to today</string>
     <string name="overdue_moved_all_today_snackbar">Moved %d task(s) to today</string>
+
+    <!-- Stage P3: Unified Filter System & Search -->
+    <string name="filters_button_label">Filters</string>
+    <string name="filters_sheet_title">Filters</string>
+    <string name="filters_show_results">Show (%d)</string>
+    <string name="filters_section_status">Status</string>
+    <string name="filters_section_period">Date &amp; period</string>
+    <string name="filters_section_categories">Categories</string>
+    <string name="filters_section_tags">Tags</string>
+    <string name="filters_section_sort">Sort order</string>
+    <string name="filters_section_note_type">Note type</string>
+    <string name="filters_section_display">Display</string>
+    <string name="filters_date_all">All dates</string>
+    <string name="filters_date_week">This week</string>
+    <string name="filters_date_pick">Pick date…</string>
+    <string name="filters_sort_by_date">By time</string>
+    <string name="filters_sort_by_priority">By priority</string>
+    <string name="filters_note_type_all">All</string>
+    <string name="filters_note_type_checklists">Checklists</string>
+    <string name="filters_note_type_text">Text only</string>
+    <string name="filters_pinned_only">Pinned only</string>
+    <string name="filters_hide_completed">Hide completed</string>
+    <string name="tasks_search_hint">Search tasks, subtasks, #tags…</string>
+    <string name="tasks_empty_filtered">No tasks match your filters</string>
+    <string name="clear">Clear</string>
+    <string name="close">Close</string>
 </resources>

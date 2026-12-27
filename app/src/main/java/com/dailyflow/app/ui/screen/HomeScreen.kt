@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -58,12 +59,17 @@ import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
 import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
+import com.dailyflow.app.ui.components.ActiveFilterPillData
 import com.dailyflow.app.ui.components.CategoryIcon
+import com.dailyflow.app.ui.components.CompactFilterBar
+import com.dailyflow.app.ui.components.FilterSheetSection
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
 import com.dailyflow.app.ui.components.ModernPopupMenu
 import com.dailyflow.app.ui.components.ModernPopupMenuItem
+import com.dailyflow.app.ui.components.QuickFilterChipData
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
+import com.dailyflow.app.ui.components.UnifiedFilterBottomSheet
 import com.dailyflow.app.ui.components.VoiceCommandSheet
 import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
@@ -72,8 +78,9 @@ import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.ui.viewmodel.HomeViewModel
 import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
 import com.dailyflow.app.ui.viewmodel.RecurringActionType
-import com.dailyflow.app.util.HeroTaskInfo
 import com.dailyflow.app.util.CategoryMatcher
+import com.dailyflow.app.util.FilterStateHelper
+import com.dailyflow.app.util.HeroTaskInfo
 import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.VoiceCommand
@@ -102,7 +109,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     navController: NavController,
@@ -144,8 +151,10 @@ fun HomeScreen(
 
     var showCalendar by remember { mutableStateOf(false) }
     var showDayLens by remember { mutableStateOf(false) }
+    var showDayLensSheet by remember { mutableStateOf(false) }
     var lensCategoryId by remember { mutableStateOf<String?>(null) }
     var lensTag by remember { mutableStateOf<String?>(null) }
+    var hideCompletedInLens by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAdd by remember { mutableStateOf(false) }
     var showVoiceCommandSheet by remember { mutableStateOf(false) }
@@ -200,15 +209,23 @@ fun HomeScreen(
         if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
     }
 
-    val isLensActive = lensCategoryId != null || lensTag != null
-    val displayedTasks = remember(tasks, lensCategoryId, lensTag) {
+    val lensFilterCount = remember(lensCategoryId, lensTag, hideCompletedInLens) {
+        FilterStateHelper.countActiveDayLensFilters(
+            categoryId = lensCategoryId,
+            tag = lensTag,
+            hideCompleted = hideCompletedInLens
+        )
+    }
+    val isLensActive = lensFilterCount > 0
+    val displayedTasks = remember(tasks, lensCategoryId, lensTag, hideCompletedInLens) {
         if (!isLensActive) {
             tasks
         } else {
             tasks.filter { task ->
                 val catOk = lensCategoryId == null || task.categoryId == lensCategoryId
                 val tagOk = lensTag == null || task.tags.any { it.equals(lensTag, ignoreCase = true) }
-                catOk && tagOk
+                val completedOk = !hideCompletedInLens || task.status != TaskStatus.COMPLETED
+                catOk && tagOk && completedOk
             }
         }
     }
@@ -518,78 +535,65 @@ fun HomeScreen(
                 onNextWeek = { viewModel.selectNextWeek() }
             )
 
-            // Expandable Day Lens strip (Category / #Tag filter)
+            // Unified Day Lens Filter Bar (Category / #Tag / Hide completed)
             AnimatedVisibility(
-                visible = (showDayLens || isLensActive) && (activeTaskCategories.isNotEmpty() || dayAvailableTags.isNotEmpty()),
+                visible = showDayLens || isLensActive,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
                 val darkTheme = isAppInDarkTheme()
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isLensActive) {
-                        item(key = "lens_reset") {
-                            AssistChip(
-                                onClick = {
-                                    lensCategoryId = null
-                                    lensTag = null
-                                    showDayLens = false
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                leadingIcon = {
-                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp))
-                                },
-                                label = { Text(stringResource(R.string.day_lens_reset)) }
+                val dayQuickChips = listOf(
+                    QuickFilterChipData(
+                        key = "hide_completed",
+                        label = stringResource(R.string.filters_hide_completed),
+                        selected = hideCompletedInLens,
+                        icon = Icons.Default.VisibilityOff,
+                        onClick = { hideCompletedInLens = !hideCompletedInLens }
+                    )
+                )
+                val dayActivePills = buildList {
+                    lensCategoryId?.let { catId ->
+                        val cat = categories.find { it.id == catId }
+                        if (cat != null) {
+                            val catContent = CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                            val catContainer = CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                            add(
+                                ActiveFilterPillData(
+                                    key = "lens_cat_${cat.id}",
+                                    label = cat.name,
+                                    containerColor = catContainer,
+                                    contentColor = catContent,
+                                    leadingContent = {
+                                        CategoryIcon(iconKey = cat.icon, tint = catContent, size = 14.dp)
+                                    },
+                                    onRemove = { lensCategoryId = null }
+                                )
                             )
                         }
                     }
-                    items(activeTaskCategories, key = { "lens_cat_${it.id}" }) { cat ->
-                        val isSelected = lensCategoryId == cat.id
-                        val contentColor = remember(cat.color, darkTheme) {
-                            CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
-                        }
-                        val containerColor = remember(cat.color, darkTheme) {
-                            CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
-                        }
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                lensCategoryId = if (isSelected) null else cat.id
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            leadingIcon = {
-                                CategoryIcon(
-                                    iconKey = cat.icon,
-                                    tint = contentColor,
-                                    size = 15.dp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = containerColor,
-                                selectedLabelColor = contentColor
-                            ),
-                            label = { Text(cat.name, maxLines = 1) }
-                        )
-                    }
-                    items(dayAvailableTags, key = { "lens_tag_${it.lowercase()}" }) { tag ->
-                        val isSelected = lensTag.equals(tag, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                lensTag = if (isSelected) null else tag
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            label = { Text("#$tag", maxLines = 1) }
+                    if (!lensTag.isNullOrBlank()) {
+                        add(
+                            ActiveFilterPillData(
+                                key = "lens_tag_$lensTag",
+                                label = "#$lensTag",
+                                onRemove = { lensTag = null }
+                            )
                         )
                     }
                 }
+                CompactFilterBar(
+                    activeFilterCount = lensFilterCount,
+                    onOpenFilters = { showDayLensSheet = true },
+                    onResetAll = {
+                        lensCategoryId = null
+                        lensTag = null
+                        hideCompletedInLens = false
+                        showDayLens = false
+                    },
+                    quickChips = dayQuickChips,
+                    activePills = dayActivePills,
+                    contentPadding = PaddingValues(horizontal = 16.dp)
+                )
             }
 
             // Collapsible full month calendar
@@ -847,6 +851,110 @@ fun HomeScreen(
                         showQuickAdd = true
                     }
                 )
+            }
+        }
+    }
+
+    if (showDayLensSheet) {
+        val darkTheme = isAppInDarkTheme()
+        UnifiedFilterBottomSheet(
+            title = stringResource(R.string.filters_sheet_title),
+            activeFilterCount = lensFilterCount,
+            resultCountText = stringResource(R.string.filters_show_results, displayedTasks.size),
+            onReset = {
+                lensCategoryId = null
+                lensTag = null
+                hideCompletedInLens = false
+            },
+            onDismiss = { showDayLensSheet = false }
+        ) {
+            if (activeTaskCategories.isNotEmpty()) {
+                FilterSheetSection(
+                    title = stringResource(R.string.filters_section_categories),
+                    icon = Icons.AutoMirrored.Filled.Label
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        activeTaskCategories.forEach { cat ->
+                            val isSelected = lensCategoryId == cat.id
+                            val contentColor = remember(cat.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContentColor(cat.color, darkTheme)
+                            }
+                            val containerColor = remember(cat.color, darkTheme) {
+                                CategoryColorPalette.adaptiveContainerColor(cat.color, darkTheme)
+                            }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    lensCategoryId = if (isSelected) null else cat.id
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                leadingIcon = {
+                                    CategoryIcon(iconKey = cat.icon, tint = contentColor, size = 15.dp)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = containerColor,
+                                    selectedLabelColor = contentColor
+                                ),
+                                label = { Text(cat.name, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (dayAvailableTags.isNotEmpty()) {
+                FilterSheetSection(
+                    title = stringResource(R.string.filters_section_tags),
+                    icon = Icons.Default.Tag
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dayAvailableTags.forEach { tag ->
+                            FilterChip(
+                                selected = lensTag.equals(tag, ignoreCase = true),
+                                onClick = {
+                                    lensTag = if (lensTag.equals(tag, ignoreCase = true)) null else tag
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                label = { Text("#$tag", maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            FilterSheetSection(
+                title = stringResource(R.string.filters_section_display),
+                icon = Icons.Default.Visibility
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.filters_hide_completed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Switch(
+                            checked = hideCompletedInLens,
+                            onCheckedChange = { hideCompletedInLens = it }
+                        )
+                    }
+                }
             }
         }
     }
