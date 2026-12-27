@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.dailyflow.app.calendar.DeviceCalendar
 import com.dailyflow.app.calendar.DeviceCalendarRepository
 import com.dailyflow.app.data.model.Category
+import com.dailyflow.app.data.model.ChecklistItem
 import com.dailyflow.app.data.model.Priority
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
@@ -19,6 +20,7 @@ import com.dailyflow.app.data.repository.RecurringUpdateRequest
 import com.dailyflow.app.notifications.ReminderScheduler
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.util.FileStorageManager
+import com.dailyflow.app.util.SubtasksHelper
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
@@ -161,7 +163,8 @@ class TaskDetailViewModel @Inject constructor(
         scope: RecurrenceScope? = null,
         attachedFileName: String? = null,
         externalCalendarId: Long? = null,
-        tags: List<String> = emptyList()
+        tags: List<String> = emptyList(),
+        subtasks: List<ChecklistItem> = emptyList()
     ) {
         viewModelScope.launch {
             val needsExactAlarmPermission = reminderEnabled &&
@@ -198,6 +201,7 @@ class TaskDetailViewModel @Inject constructor(
                 fileStorageManager.deleteFile(oldTask.attachedFileUri!!)
             }
             
+            val cleanSubtasks = SubtasksHelper.sanitize(subtasks).takeIf { it.isNotEmpty() }
             val taskToSave = if (taskId == null) {
                 Task(
                     id = finalTaskId,
@@ -211,7 +215,8 @@ class TaskDetailViewModel @Inject constructor(
                     priority = priority,
                     attachedFileUri = attachedFileName,
                     externalCalendarId = externalCalendarId,
-                    tags = TagParser.mergeTags(tags)
+                    tags = TagParser.mergeTags(tags),
+                    subtasks = cleanSubtasks
                 )
             } else {
                 _uiState.value.task!!.copy(
@@ -225,7 +230,8 @@ class TaskDetailViewModel @Inject constructor(
                     priority = priority,
                     attachedFileUri = attachedFileName,
                     externalCalendarId = externalCalendarId,
-                    tags = TagParser.mergeTags(tags)
+                    tags = TagParser.mergeTags(tags),
+                    subtasks = cleanSubtasks
                 )
             }
 
@@ -301,6 +307,41 @@ class TaskDetailViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 task = currentTask.copy(status = nextStatus)
             )
+        }
+    }
+
+    fun duplicateCurrentTask(copySuffix: String, onDuplicated: (String) -> Unit) {
+        val current = _uiState.value.task ?: return
+        viewModelScope.launch {
+            val now = LocalDateTime.now()
+            val newId = UUID.randomUUID().toString()
+            val resetSubtasks = current.subtasks
+                ?.map { it.copy(id = UUID.randomUUID().toString(), isChecked = false) }
+                ?.takeIf { it.isNotEmpty() }
+            val duplicate = current.copy(
+                id = newId,
+                title = "${current.title.trim()} ($copySuffix)",
+                status = TaskStatus.PENDING,
+                seriesId = null,
+                isException = false,
+                originalStartDateTime = null,
+                sequenceNumber = null,
+                externalCalendarEventId = null,
+                subtasks = resetSubtasks,
+                createdAt = now,
+                updatedAt = now
+            )
+            taskRepository.insertTask(duplicate)
+            onDuplicated(newId)
+        }
+    }
+
+    fun deleteCurrentTask(onDeleted: () -> Unit) {
+        val current = _uiState.value.task ?: return
+        viewModelScope.launch {
+            current.attachedFileUri?.let { fileStorageManager.deleteFile(it) }
+            taskRepository.deleteTask(current)
+            onDeleted()
         }
     }
 

@@ -14,7 +14,7 @@ import net.sqlcipher.database.SupportFactory
 
 @Database(
     entities = [Task::class, Note::class, Category::class, RecurringTemplate::class],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -116,6 +116,16 @@ abstract class DailyFlowDatabase : RoomDatabase() {
                 }
             }
         }
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                if (!hasColumn(database, "tasks", "subtasks")) {
+                    database.execSQL("ALTER TABLE tasks ADD COLUMN subtasks TEXT")
+                }
+                if (!hasColumn(database, "notes", "isPinned")) {
+                    database.execSQL("ALTER TABLE notes ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
 
         fun getDatabase(context: Context, passphrase: String): DailyFlowDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -133,6 +143,7 @@ abstract class DailyFlowDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_8_9)
                 .addMigrations(MIGRATION_9_10)
                 .addMigrations(MIGRATION_10_11)
+                .addMigrations(MIGRATION_11_12)
                 .openHelperFactory(factory)
                 .fallbackToDestructiveMigration()
                 .build()

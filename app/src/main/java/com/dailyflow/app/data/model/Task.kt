@@ -25,6 +25,7 @@ data class Task(
     val externalCalendarId: Long? = null,
     val externalCalendarEventId: Long? = null,
     val tags: List<String> = emptyList(),
+    val subtasks: List<ChecklistItem>? = null,
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )

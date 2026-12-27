@@ -8,10 +8,10 @@ import java.time.LocalDateTime
 @Dao
 interface NoteDao {
     
-    @Query("SELECT * FROM notes ORDER BY dateTime DESC, createdAt DESC")
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, dateTime DESC, createdAt DESC")
     fun getAllNotes(): Flow<List<Note>>
     
-    @Query("SELECT * FROM notes WHERE dateTime IS NOT NULL AND date(dateTime) = date(:date) ORDER BY dateTime ASC")
+    @Query("SELECT * FROM notes WHERE dateTime IS NOT NULL AND date(dateTime) = date(:date) ORDER BY isPinned DESC, dateTime ASC")
     fun getNotesForDate(date: LocalDateTime): Flow<List<Note>>
     
     @Query("SELECT * FROM notes WHERE id = :id")
@@ -28,6 +28,9 @@ interface NoteDao {
     
     @Query("UPDATE notes SET isCompleted = :isCompleted, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateNoteCompletion(id: String, isCompleted: Boolean, updatedAt: LocalDateTime)
+
+    @Query("UPDATE notes SET isPinned = :isPinned, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateNotePinned(id: String, isPinned: Boolean, updatedAt: LocalDateTime)
 
     @Query("UPDATE notes SET categoryId = :newCategoryId WHERE categoryId = :oldCategoryId")
     suspend fun reassignCategory(oldCategoryId: String, newCategoryId: String?)

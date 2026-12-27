@@ -26,4 +26,7 @@ class NoteRepository @Inject constructor(
     
     suspend fun updateNoteCompletion(id: String, isCompleted: Boolean) = 
         noteDao.updateNoteCompletion(id, isCompleted, LocalDateTime.now())
+
+    suspend fun updateNotePinned(id: String, isPinned: Boolean) =
+        noteDao.updateNotePinned(id, isPinned, LocalDateTime.now())
 }
