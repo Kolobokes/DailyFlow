@@ -60,6 +60,8 @@ import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusStatus
 import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.ModernPopupMenu
+import com.dailyflow.app.ui.components.ModernPopupMenuItem
 import com.dailyflow.app.ui.components.QuickAddBottomSheet
 import com.dailyflow.app.ui.components.SwipeableTaskCard
 import com.dailyflow.app.ui.components.VoiceCommandSheet
@@ -1196,17 +1198,17 @@ private fun DayHeaderBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            DropdownMenu(
+            ModernPopupMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_daily_plan)) },
+                ModernPopupMenuItem(
+                    text = stringResource(R.string.export_daily_plan),
+                    icon = Icons.Default.FileDownload,
                     onClick = {
                         menuExpanded = false
                         onExportPlan()
-                    },
-                    leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) }
+                    }
                 )
             }
         }

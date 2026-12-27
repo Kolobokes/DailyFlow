@@ -455,91 +455,126 @@ fun TaskCard(
                 }
             }
 
-            // Single clean overflow entry point (long-press also opens actions)
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.menu),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    if (onFocusClick != null && isPending) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.home_focus_action)) },
-                            onClick = {
-                                showMenu = false
-                                onFocusClick()
-                            },
-                            leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
-                        )
-                    }
-                    if (onPostponeToday != null && isPending) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.task_action_today)) },
-                            onClick = {
-                                showMenu = false
-                                onPostponeToday()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) }
-                        )
-                    }
-                    if (onPostponeTomorrow != null && isPending) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.task_action_tomorrow)) },
-                            onClick = {
-                                showMenu = false
-                                onPostponeTomorrow()
-                            },
-                            leadingIcon = { Icon(Icons.Default.EventRepeat, contentDescription = null) }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (isCompleted || isCancelled) stringResource(R.string.task_return_to_pending)
-                                else stringResource(R.string.task_mark_done)
-                            )
-                        },
-                        onClick = {
-                            onToggle(!isCompleted && !isCancelled)
-                            showMenu = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                if (isCompleted || isCancelled) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
-                                contentDescription = null
-                            )
-                        }
-                    )
-                    if (!isCancelled) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.cancel)) },
-                            onClick = {
-                                onCancel()
-                                showMenu = false
-                            },
-                            leadingIcon = { Icon(Icons.Default.Cancel, contentDescription = null) }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete)) },
-                        onClick = {
-                            onDelete()
-                            showMenu = false
-                        },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
-                    )
-                }
+            // Single clean overflow entry point (long-press also opens modern action sheet)
+            IconButton(
+                onClick = { showMenu = true },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.menu),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
+    }
+
+    if (showMenu) {
+        val subtitleText = listOfNotNull(
+            timeText.ifBlank { null },
+            category?.name
+        ).joinToString(" · ").ifBlank { null }
+
+        val quickActions = buildList {
+            if (isPending && onPostponeToday != null) {
+                add(
+                    ModernQuickAction(
+                        label = stringResource(R.string.task_action_today),
+                        icon = Icons.Default.Today,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = onPostponeToday
+                    )
+                )
+            } else if (isPending && onFocusClick != null) {
+                add(
+                    ModernQuickAction(
+                        label = stringResource(R.string.home_focus_action),
+                        icon = Icons.Default.PlayArrow,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onFocusClick
+                    )
+                )
+            }
+            if (isPending && onPostponeTomorrow != null) {
+                add(
+                    ModernQuickAction(
+                        label = stringResource(R.string.task_action_tomorrow),
+                        icon = Icons.Default.EventRepeat,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = onPostponeTomorrow
+                    )
+                )
+            }
+            add(
+                ModernQuickAction(
+                    label = if (isCompleted || isCancelled) {
+                        stringResource(R.string.task_detail_status_chip_pending)
+                    } else {
+                        stringResource(R.string.task_detail_status_chip_completed)
+                    },
+                    icon = if (isCompleted || isCancelled) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
+                    containerColor = if (isCompleted || isCancelled) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        CompletedColor.copy(alpha = 0.18f)
+                    },
+                    contentColor = if (isCompleted || isCancelled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        CompletedColor
+                    },
+                    onClick = { onToggle(!isCompleted && !isCancelled) }
+                )
+            )
+        }
+
+        val secondaryActions = buildList {
+            if (isPending && onPostponeToday != null && onFocusClick != null) {
+                add(
+                    ModernSheetAction(
+                        label = stringResource(R.string.home_focus_action),
+                        icon = Icons.Default.PlayArrow,
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onFocusClick
+                    )
+                )
+            }
+            if (!isCancelled) {
+                add(
+                    ModernSheetAction(
+                        label = stringResource(R.string.cancel),
+                        icon = Icons.Default.Cancel,
+                        onClick = onCancel
+                    )
+                )
+            }
+        }
+
+        ModernActionSheet(
+            title = task.title,
+            subtitle = subtitleText,
+            leadingBadge = category?.let { cat ->
+                {
+                    CategoryAvatar(
+                        colorHex = cat.color,
+                        iconKey = cat.icon,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                }
+            },
+            quickActions = quickActions,
+            actions = secondaryActions,
+            destructiveAction = ModernSheetAction(
+                label = stringResource(R.string.delete),
+                icon = Icons.Default.DeleteOutline,
+                onClick = onDelete
+            ),
+            onDismiss = { showMenu = false }
+        )
     }
 }

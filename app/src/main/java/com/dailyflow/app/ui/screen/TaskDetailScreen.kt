@@ -52,6 +52,11 @@ import com.dailyflow.app.data.model.*
 import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
 import com.dailyflow.app.ui.components.DetectedLinksBar
+import com.dailyflow.app.ui.components.ModernPickerOption
+import com.dailyflow.app.ui.components.ModernPickerSheet
+import com.dailyflow.app.ui.components.ModernPopupMenu
+import com.dailyflow.app.ui.components.ModernPopupMenuItem
+import com.dailyflow.app.ui.components.ModernSelectorField
 import com.dailyflow.app.ui.components.SpinnerTimePicker
 import com.dailyflow.app.ui.components.TagEditorSection
 import com.dailyflow.app.ui.components.VoiceInputButton
@@ -426,14 +431,14 @@ fun TaskDetailScreen(
                             IconButton(onClick = { showOverflowMenu = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
                             }
-                            DropdownMenu(
+                            ModernPopupMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
                                 if (task.status == TaskStatus.PENDING) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.task_action_tomorrow)) },
-                                        leadingIcon = { Icon(Icons.Default.EventRepeat, contentDescription = null) },
+                                    ModernPopupMenuItem(
+                                        text = stringResource(R.string.task_action_tomorrow),
+                                        icon = Icons.Default.EventRepeat,
                                         onClick = {
                                             showOverflowMenu = false
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -449,17 +454,17 @@ fun TaskDetailScreen(
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.task_detail_share)) },
-                                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.task_detail_share),
+                                    icon = Icons.Default.Share,
                                     onClick = {
                                         showOverflowMenu = false
                                         shareCurrentTask()
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.task_detail_duplicate)) },
-                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.task_detail_duplicate),
+                                    icon = Icons.Default.ContentCopy,
                                     onClick = {
                                         showOverflowMenu = false
                                         val suffix = context.getString(R.string.task_detail_copy_suffix)
@@ -473,9 +478,9 @@ fun TaskDetailScreen(
                                         }
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.task_detail_export_task)) },
-                                    leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.task_detail_export_task),
+                                    icon = Icons.Default.FileDownload,
                                     onClick = {
                                         showOverflowMenu = false
                                         coroutineScope.launch {
@@ -492,21 +497,14 @@ fun TaskDetailScreen(
                                         }
                                     }
                                 )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.delete),
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.delete),
+                                    icon = Icons.Default.DeleteOutline,
+                                    isDestructive = true,
                                     onClick = {
                                         showOverflowMenu = false
                                         showDeleteConfirm = true
@@ -1124,96 +1122,29 @@ fun TaskDetailScreen(
                         title = stringResource(R.string.task_detail_organization_section)
                     )
 
-                    ExposedDropdownMenuBox(
-                        expanded = categoryMenuExpanded,
-                        onExpandedChange = { categoryMenuExpanded = !categoryMenuExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedCategory?.name ?: stringResource(R.string.category_none),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.task_category)) },
-                            leadingIcon = {
-                                val cat = selectedCategory
-                                if (cat != null) {
-                                    CategoryAvatar(
-                                        colorHex = cat.color,
-                                        iconKey = cat.icon,
-                                        size = 26.dp,
-                                        iconSize = 15.dp
-                                    )
-                                } else {
-                                    Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().menuAnchor()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = categoryMenuExpanded,
-                            onDismissRequest = { categoryMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.category_none)) },
-                                leadingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                onClick = {
-                                    selectedCategory = null
-                                    categoryMenuExpanded = false
-                                }
-                            )
-                            uiState.categories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category.name) },
-                                    leadingIcon = {
-                                        CategoryAvatar(
-                                            colorHex = category.color,
-                                            iconKey = category.icon,
-                                            size = 26.dp,
-                                            iconSize = 15.dp
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedCategory = category
-                                        if (uiState.isNewTask) {
-                                            category.defaultDurationMinutes?.let { mins ->
-                                                startDateTime?.let { start ->
-                                                    endDateTime = start.plusMinutes(mins.toLong())
-                                                }
-                                            }
-                                            category.defaultCalendarId?.takeIf { calId ->
-                                                uiState.writableCalendars.any { it.id == calId }
-                                            }?.let { calId ->
-                                                selectedCalendarId = calId
-                                            }
-                                        }
-                                        categoryMenuExpanded = false
-                                    }
+                    ModernSelectorField(
+                        label = stringResource(R.string.task_category),
+                        value = selectedCategory?.name ?: stringResource(R.string.category_none),
+                        onClick = { categoryMenuExpanded = true },
+                        leadingContent = {
+                            val cat = selectedCategory
+                            if (cat != null) {
+                                CategoryAvatar(
+                                    colorHex = cat.color,
+                                    iconKey = cat.icon,
+                                    size = 30.dp,
+                                    iconSize = 16.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Label,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.category_quick_new_item),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    categoryMenuExpanded = false
-                                    showCreateCategorySheet = true
-                                }
-                            )
                         }
-                    }
+                    )
 
                     TagEditorSection(
                         selectedTags = selectedTags,
@@ -1223,76 +1154,28 @@ fun TaskDetailScreen(
 
                     if (uiState.writableCalendars.isNotEmpty()) {
                         val selectedCal = uiState.writableCalendars.find { it.id == selectedCalendarId }
-                        ExposedDropdownMenuBox(
-                            expanded = calendarMenuExpanded,
-                            onExpandedChange = { calendarMenuExpanded = !calendarMenuExpanded }
-                        ) {
-                            OutlinedTextField(
-                                value = selectedCal?.let { cal ->
-                                    if (cal.accountName.isNotBlank() && cal.accountName != cal.displayName) {
-                                        "${cal.displayName} (${cal.accountName})"
-                                    } else {
-                                        cal.displayName
-                                    }
-                                } ?: stringResource(R.string.calendar_none_option),
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(stringResource(R.string.task_calendar_label)) },
-                                leadingIcon = {
-                                    if (selectedCal != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .background(Color(selectedCal.color), CircleShape)
-                                        )
-                                    } else {
-                                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    }
-                                },
-                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth().menuAnchor()
-                            )
-                            ExposedDropdownMenu(
-                                expanded = calendarMenuExpanded,
-                                onDismissRequest = { calendarMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.calendar_none_option)) },
-                                    onClick = {
-                                        selectedCalendarId = null
-                                        calendarMenuExpanded = false
-                                    }
-                                )
-                                uiState.writableCalendars.forEach { cal ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .background(Color(cal.color), CircleShape)
-                                            )
-                                        },
-                                        text = {
-                                            Column {
-                                                Text(cal.displayName)
-                                                if (cal.accountName.isNotBlank() && cal.accountName != cal.displayName) {
-                                                    Text(
-                                                        text = cal.accountName,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            selectedCalendarId = cal.id
-                                            calendarMenuExpanded = false
-                                        }
+                        ModernSelectorField(
+                            label = stringResource(R.string.task_calendar_label),
+                            value = selectedCal?.displayName ?: stringResource(R.string.calendar_none_option),
+                            subtitle = selectedCal?.accountName?.takeIf { it.isNotBlank() && it != selectedCal.displayName },
+                            onClick = { calendarMenuExpanded = true },
+                            leadingContent = {
+                                if (selectedCal != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .background(Color(selectedCal.color), CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarToday,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                        }
+                        )
                     }
                 }
 
@@ -1528,6 +1411,108 @@ fun TaskDetailScreen(
                     Text(stringResource(R.string.cancel))
                 }
             }
+        )
+    }
+
+    if (categoryMenuExpanded) {
+        val categoryOptions = buildList {
+            add(
+                ModernPickerOption<Category?>(
+                    value = null,
+                    label = stringResource(R.string.category_none),
+                    isSelected = selectedCategory == null,
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            )
+            uiState.categories.forEach { cat ->
+                add(
+                    ModernPickerOption<Category?>(
+                        value = cat,
+                        label = cat.name,
+                        isSelected = selectedCategory?.id == cat.id,
+                        leadingContent = {
+                            CategoryAvatar(
+                                colorHex = cat.color,
+                                iconKey = cat.icon,
+                                size = 32.dp,
+                                iconSize = 18.dp
+                            )
+                        }
+                    )
+                )
+            }
+        }
+        ModernPickerSheet(
+            title = stringResource(R.string.task_category),
+            options = categoryOptions,
+            onSelect = { chosen ->
+                selectedCategory = chosen
+                if (chosen != null && uiState.isNewTask) {
+                    chosen.defaultDurationMinutes?.let { mins ->
+                        startDateTime?.let { start ->
+                            endDateTime = start.plusMinutes(mins.toLong())
+                        }
+                    }
+                    chosen.defaultCalendarId?.takeIf { calId ->
+                        uiState.writableCalendars.any { it.id == calId }
+                    }?.let { calId ->
+                        selectedCalendarId = calId
+                    }
+                }
+            },
+            onDismiss = { categoryMenuExpanded = false },
+            footerActionLabel = stringResource(R.string.category_quick_new_item),
+            onFooterActionClick = { showCreateCategorySheet = true }
+        )
+    }
+
+    if (calendarMenuExpanded) {
+        val calendarOptions = buildList {
+            add(
+                ModernPickerOption<Long?>(
+                    value = null,
+                    label = stringResource(R.string.calendar_none_option),
+                    isSelected = selectedCalendarId == null,
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            )
+            uiState.writableCalendars.forEach { cal ->
+                add(
+                    ModernPickerOption<Long?>(
+                        value = cal.id,
+                        label = cal.displayName,
+                        subtitle = cal.accountName.takeIf { it.isNotBlank() && it != cal.displayName },
+                        isSelected = selectedCalendarId == cal.id,
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .background(Color(cal.color), CircleShape)
+                            )
+                        }
+                    )
+                )
+            }
+        }
+        ModernPickerSheet(
+            title = stringResource(R.string.task_calendar_label),
+            options = calendarOptions,
+            onSelect = { selectedCalendarId = it },
+            onDismiss = { calendarMenuExpanded = false }
         )
     }
 
@@ -1939,7 +1924,6 @@ private fun RecurrenceConfig(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FrequencySelector(
     frequency: RecurrenceFrequency,
@@ -1951,31 +1935,35 @@ private fun FrequencySelector(
         RecurrenceFrequency.WEEKLY_DAYS to stringResource(R.string.task_detail_frequency_weekly_days),
         RecurrenceFrequency.MONTHLY to stringResource(R.string.task_detail_frequency_monthly)
     )
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded }
-    ) {
-        OutlinedTextField(
-            value = options.first { it.first == frequency }.second,
-            onValueChange = {},
-            readOnly = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().menuAnchor(),
-            label = { Text(stringResource(R.string.task_detail_label_frequency)) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (value, label) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        onFrequencyChange(value)
-                        expanded = false
-                    }
-                )
-            }
+    var showSheet by remember { mutableStateOf(false) }
+
+    ModernSelectorField(
+        label = stringResource(R.string.task_detail_label_frequency),
+        value = options.first { it.first == frequency }.second,
+        onClick = { showSheet = true },
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Default.Repeat,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
         }
+    )
+
+    if (showSheet) {
+        ModernPickerSheet(
+            title = stringResource(R.string.task_detail_label_frequency),
+            options = options.map { (value, label) ->
+                ModernPickerOption(
+                    value = value,
+                    label = label,
+                    isSelected = value == frequency
+                )
+            },
+            onSelect = onFrequencyChange,
+            onDismiss = { showSheet = false }
+        )
     }
 }
 

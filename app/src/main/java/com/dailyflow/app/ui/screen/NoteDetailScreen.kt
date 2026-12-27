@@ -57,6 +57,10 @@ import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryEditorBottomSheet
 import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.DetectedLinksBar
+import com.dailyflow.app.ui.components.ModernPickerOption
+import com.dailyflow.app.ui.components.ModernPickerSheet
+import com.dailyflow.app.ui.components.ModernPopupMenu
+import com.dailyflow.app.ui.components.ModernPopupMenuItem
 import com.dailyflow.app.ui.components.TagEditorSection
 import com.dailyflow.app.ui.components.VoiceInputButton
 import com.dailyflow.app.ui.components.isAppInDarkTheme
@@ -467,56 +471,50 @@ fun NoteDetailScreen(
                         IconButton(onClick = { showOverflowMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
                         }
-                        DropdownMenu(
+                        ModernPopupMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.note_convert_to_task)) },
-                                leadingIcon = { Icon(Icons.Default.AddTask, contentDescription = null) },
+                            ModernPopupMenuItem(
+                                text = stringResource(R.string.note_convert_to_task),
+                                icon = Icons.Default.AddTask,
                                 onClick = {
                                     showOverflowMenu = false
                                     convertToTask()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.note_templates_menu)) },
-                                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                            ModernPopupMenuItem(
+                                text = stringResource(R.string.note_templates_menu),
+                                icon = Icons.Default.AutoAwesome,
                                 onClick = {
                                     showOverflowMenu = false
                                     showTemplatesDialog = true
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.task_detail_share)) },
-                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            ModernPopupMenuItem(
+                                text = stringResource(R.string.task_detail_share),
+                                icon = Icons.Default.Share,
                                 onClick = {
                                     showOverflowMenu = false
                                     shareCurrentNote()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (isCompleted) stringResource(R.string.task_return_to_pending)
-                                        else stringResource(R.string.task_mark_done)
-                                    )
+                            ModernPopupMenuItem(
+                                text = if (isCompleted) {
+                                    stringResource(R.string.task_return_to_pending)
+                                } else {
+                                    stringResource(R.string.task_mark_done)
                                 },
-                                leadingIcon = {
-                                    Icon(
-                                        if (isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircleOutline,
-                                        contentDescription = null
-                                    )
-                                },
+                                icon = if (isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircleOutline,
                                 onClick = {
                                     showOverflowMenu = false
                                     isCompleted = !isCompleted
                                 }
                             )
                             if (!uiState.isNewNote) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.task_detail_export_task)) },
-                                    leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.task_detail_export_task),
+                                    icon = Icons.Default.FileDownload,
                                     onClick = {
                                         showOverflowMenu = false
                                         coroutineScope.launch {
@@ -533,21 +531,14 @@ fun NoteDetailScreen(
                                         }
                                     }
                                 )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.delete),
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                                ModernPopupMenuItem(
+                                    text = stringResource(R.string.delete),
+                                    icon = Icons.Default.DeleteOutline,
+                                    isDestructive = true,
                                     onClick = {
                                         showOverflowMenu = false
                                         showDeleteConfirm = true
@@ -790,83 +781,34 @@ fun NoteDetailScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 item(key = "meta_category") {
-                    Box {
-                        val cat = selectedCategory
-                        val catContent = cat?.let { CategoryColorPalette.adaptiveContentColor(it.color, isDark) }
-                            ?: MaterialTheme.colorScheme.onSurfaceVariant
-                        val catContainer = cat?.let { CategoryColorPalette.adaptiveContainerColor(it.color, isDark) }
-                            ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                    val cat = selectedCategory
+                    val catContent = cat?.let { CategoryColorPalette.adaptiveContentColor(it.color, isDark) }
+                        ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    val catContainer = cat?.let { CategoryColorPalette.adaptiveContainerColor(it.color, isDark) }
+                        ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
 
-                        Surface(
-                            onClick = { categoryMenuExpanded = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = catContainer
+                    Surface(
+                        onClick = { categoryMenuExpanded = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = catContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (cat != null) {
-                                    CategoryIcon(iconKey = cat.icon, tint = catContent, size = 15.dp)
-                                } else {
-                                    Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, tint = catContent, modifier = Modifier.size(15.dp))
-                                }
-                                Text(
-                                    text = cat?.name ?: stringResource(R.string.category_none),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = catContent,
-                                    maxLines = 1
-                                )
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = catContent, modifier = Modifier.size(16.dp))
+                            if (cat != null) {
+                                CategoryIcon(iconKey = cat.icon, tint = catContent, size = 15.dp)
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null, tint = catContent, modifier = Modifier.size(15.dp))
                             }
-                        }
-
-                        DropdownMenu(
-                            expanded = categoryMenuExpanded,
-                            onDismissRequest = { categoryMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.category_none)) },
-                                leadingIcon = { Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                onClick = {
-                                    selectedCategory = null
-                                    categoryMenuExpanded = false
-                                }
+                            Text(
+                                text = cat?.name ?: stringResource(R.string.category_none),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = catContent,
+                                maxLines = 1
                             )
-                            uiState.categories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category.name) },
-                                    leadingIcon = {
-                                        CategoryAvatar(
-                                            colorHex = category.color,
-                                            iconKey = category.icon,
-                                            size = 24.dp,
-                                            iconSize = 14.dp
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedCategory = category
-                                        categoryMenuExpanded = false
-                                    }
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.category_quick_new_item),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    categoryMenuExpanded = false
-                                    showCreateCategorySheet = true
-                                }
-                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = catContent, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -1215,6 +1157,51 @@ fun NoteDetailScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (categoryMenuExpanded) {
+        val categoryOptions = buildList {
+            add(
+                ModernPickerOption<Category?>(
+                    value = null,
+                    label = stringResource(R.string.category_none),
+                    isSelected = selectedCategory == null,
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            )
+            uiState.categories.forEach { cat ->
+                add(
+                    ModernPickerOption<Category?>(
+                        value = cat,
+                        label = cat.name,
+                        isSelected = selectedCategory?.id == cat.id,
+                        leadingContent = {
+                            CategoryAvatar(
+                                colorHex = cat.color,
+                                iconKey = cat.icon,
+                                size = 32.dp,
+                                iconSize = 18.dp
+                            )
+                        }
+                    )
+                )
+            }
+        }
+        ModernPickerSheet(
+            title = stringResource(R.string.task_category),
+            options = categoryOptions,
+            onSelect = { selectedCategory = it },
+            onDismiss = { categoryMenuExpanded = false },
+            footerActionLabel = stringResource(R.string.category_quick_new_item),
+            onFooterActionClick = { showCreateCategorySheet = true }
+        )
     }
 
     if (showCreateCategorySheet) {

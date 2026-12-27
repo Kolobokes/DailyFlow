@@ -7,8 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,9 +39,15 @@ import androidx.navigation.NavController
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Note
+import com.dailyflow.app.ui.components.CategoryAvatar
 import com.dailyflow.app.ui.components.CategoryBadgePill
 import com.dailyflow.app.ui.components.CategoryIcon
 import com.dailyflow.app.ui.components.LocalHasActiveBackground
+import com.dailyflow.app.ui.components.ModernActionSheet
+import com.dailyflow.app.ui.components.ModernPopupMenu
+import com.dailyflow.app.ui.components.ModernPopupSwitchItem
+import com.dailyflow.app.ui.components.ModernQuickAction
+import com.dailyflow.app.ui.components.ModernSheetAction
 import com.dailyflow.app.ui.components.TagPillsRow
 import com.dailyflow.app.ui.components.isAppInDarkTheme
 import com.dailyflow.app.ui.navigation.Screen
@@ -117,14 +124,15 @@ fun NotesScreen(navController: NavController) {
                         IconButton(onClick = { menuExpanded = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu))
                         }
-                        DropdownMenu(
+                        ModernPopupMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.show_completed)) },
-                                onClick = { viewModel.toggleShowCompleted(!showCompleted) },
-                                trailingIcon = { Switch(checked = showCompleted, onCheckedChange = null) }
+                            ModernPopupSwitchItem(
+                                text = stringResource(R.string.show_completed),
+                                icon = Icons.Default.CheckCircleOutline,
+                                checked = showCompleted,
+                                onCheckedChange = { viewModel.toggleShowCompleted(it) }
                             )
                         }
                     }
@@ -396,6 +404,7 @@ private fun NotesSectionLabel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteListItem(
     note: Note,
@@ -436,12 +445,19 @@ fun NoteListItem(
         if (note.isChecklist) SubtasksHelper.progress(note.checklistItems) else SubtasksHelper.progress(emptyList())
     }
 
+    val haptics = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(alpha)
             .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpen),
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showMenu = true
+                }
+            ),
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = BorderStroke(
@@ -481,82 +497,16 @@ fun NoteListItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.menu),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (note.isPinned) stringResource(R.string.note_unpin)
-                                    else stringResource(R.string.note_pin)
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (note.isPinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onTogglePin()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.note_convert_to_task)) },
-                            leadingIcon = { Icon(Icons.Default.AddTask, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onConvertToTask()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (note.isCompleted) stringResource(R.string.task_return_to_pending)
-                                    else stringResource(R.string.task_mark_done)
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (note.isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.CheckCircleOutline,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onToggleComplete()
-                            }
-                        )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            }
-                        )
-                    }
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.menu),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
@@ -700,5 +650,69 @@ fun NoteListItem(
                 }
             }
         }
+    }
+
+    if (showMenu) {
+        val subtitleParts = buildList {
+            category?.name?.let { add(it) }
+            if (checklistProgress.hasItems) {
+                add(stringResource(R.string.task_detail_subtasks_progress, checklistProgress.completed, checklistProgress.total))
+            }
+        }
+        ModernActionSheet(
+            title = note.title.ifBlank { stringResource(R.string.note_title_placeholder) },
+            subtitle = subtitleParts.joinToString(" · ").ifBlank { null },
+            leadingBadge = category?.let { cat ->
+                {
+                    CategoryAvatar(
+                        colorHex = cat.color,
+                        iconKey = cat.icon,
+                        size = 38.dp,
+                        iconSize = 20.dp
+                    )
+                }
+            },
+            quickActions = listOf(
+                ModernQuickAction(
+                    label = if (note.isPinned) stringResource(R.string.note_unpin) else stringResource(R.string.note_pin),
+                    icon = if (note.isPinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onTogglePin
+                ),
+                ModernQuickAction(
+                    label = stringResource(R.string.quick_add_tab_task),
+                    icon = Icons.Default.AddTask,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onConvertToTask
+                ),
+                ModernQuickAction(
+                    label = if (note.isCompleted) {
+                        stringResource(R.string.task_detail_status_chip_pending)
+                    } else {
+                        stringResource(R.string.task_detail_status_chip_completed)
+                    },
+                    icon = if (note.isCompleted) Icons.Default.RadioButtonUnchecked else Icons.Default.Check,
+                    containerColor = if (note.isCompleted) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        CompletedColor.copy(alpha = 0.18f)
+                    },
+                    contentColor = if (note.isCompleted) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        CompletedColor
+                    },
+                    onClick = onToggleComplete
+                )
+            ),
+            destructiveAction = ModernSheetAction(
+                label = stringResource(R.string.delete),
+                icon = Icons.Default.DeleteOutline,
+                onClick = onDelete
+            ),
+            onDismiss = { showMenu = false }
+        )
     }
 }
