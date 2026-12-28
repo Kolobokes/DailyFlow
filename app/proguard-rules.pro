@@ -1,41 +1,26 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Project-specific R8 / ProGuard rules for DailyFlow (DayScript)
 
-# Keep data classes
+# Keep data classes and Room entities
 -keep class com.dailyflow.app.data.model.** { *; }
-
-# Keep Room entities
 -keep class com.dailyflow.app.data.entity.** { *; }
-
-# Keep Firebase classes
--keep class com.google.firebase.** { *; }
--keep class com.google.android.gms.** { *; }
 
 # Keep SQLCipher classes
 -keep class net.sqlcipher.** { *; }
 
-# Keep Hilt generated classes
+# Keep Hilt generated classes and entry points
 -keep class dagger.hilt.** { *; }
 -keep class javax.inject.** { *; }
+-keep class com.dailyflow.app.widget.WidgetEntryPoint { *; }
 
-# Keep kotlinx-datetime classes
--keep class kotlinx.datetime.** { *; }
--keep class kotlinx.datetime.serializers.** { *; }
-
-# Suppress warnings for kotlinx-serialization (used internally by kotlinx-datetime)
--dontwarn kotlinx.serialization.**
--dontwarn kotlinx.serialization.internal.**
--dontwarn kotlinx.serialization.descriptors.**
--dontwarn kotlinx.serialization.encoding.**
+# Keep Jetpack Glance widget receiver and ActionCallback implementations (instantiated by reflection)
+-keep class com.dailyflow.app.widget.DailyFlowTodayWidgetReceiver { *; }
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
 
 # Keep Compose runtime
 -keep class androidx.compose.runtime.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
+# Preserve source file & line numbers for crash stack traces
 -keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
 -renamesourcefileattribute SourceFile

@@ -35,11 +35,11 @@ android {
     }
 
     defaultConfig {
-                applicationId = "com.dailyflow.app"
-                minSdk = 24
-                targetSdk = 34
-                versionCode = 6
-                versionName = "1.4"
+        applicationId = "com.dailyflow.app"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 7
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -50,6 +50,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -126,13 +127,6 @@ dependencies {
     
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.0.0")
-
-    // Kalendar
-    implementation("com.himanshoe:kalendar:1.3.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.0")
-
-    // Charts
-    implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
 
     // Material Design 3
     implementation("com.google.android.material:material:1.13.0")

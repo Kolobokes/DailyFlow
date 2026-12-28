@@ -1,7 +1,9 @@
 package com.dailyflow.app.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.data.model.TaskStatus
@@ -11,6 +13,7 @@ import com.dailyflow.app.util.CategoryBalanceAnalytics
 import com.dailyflow.app.util.CategoryBalanceSummary
 import com.dailyflow.app.util.CategoryTimeSlice
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -87,9 +90,14 @@ data class AnalyticsUiState(
 
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     taskRepository: TaskRepository,
     categoryRepository: CategoryRepository
 ) : ViewModel() {
+
+    private val uncategorizedLabel: String
+        get() = runCatching { appContext.getString(R.string.filter_uncategorized) }
+            .getOrDefault(UNCATEGORIZED_NAME)
 
     private val _selectedPreset = MutableStateFlow(AnalyticsPeriodPreset.TODAY)
     private val _customRange = MutableStateFlow(
@@ -147,7 +155,7 @@ class AnalyticsViewModel @Inject constructor(
             CategoryBalanceAnalytics.compute(
                 tasks = tasksInRange,
                 categories = categoriesMap,
-                uncategorizedLabel = UNCATEGORIZED_NAME
+                uncategorizedLabel = uncategorizedLabel
             )
         } catch (e: Exception) {
             CategoryBalanceSummary(0, 0, 0L, 0L, emptyList())
@@ -288,7 +296,7 @@ class AnalyticsViewModel @Inject constructor(
         val grouped = tasks.filterNotNull().groupBy { it.categoryId }
         return grouped.map { (categoryId, items) ->
             val category = categoryId?.let { categories[it] }
-            val name = category?.name ?: UNCATEGORIZED_NAME
+            val name = category?.name ?: uncategorizedLabel
             val color = category?.color
             val count = items.size
             val percent = if (total == 0) 0f else ((count.toFloat() / total.toFloat()) * 100f).coerceIn(0f, 100f)

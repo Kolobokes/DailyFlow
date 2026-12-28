@@ -1,14 +1,17 @@
 package com.dailyflow.app.service
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.dailyflow.app.MainActivity
 import com.dailyflow.app.R
 import com.dailyflow.app.data.model.Task
@@ -111,8 +114,14 @@ class NotificationService : android.app.Service() {
             .setAutoCancel(true)
             .build()
         
-        with(NotificationManagerCompat.from(this)) {
-            notify(System.currentTimeMillis().toInt(), notification)
+        val hasPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            runCatching {
+                NotificationManagerCompat.from(this)
+                    .notify(System.currentTimeMillis().toInt(), notification)
+            }
         }
     }
     

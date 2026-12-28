@@ -98,6 +98,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -1066,6 +1067,11 @@ private fun LocalDate.formatForDisplay(): String {
 
 @Composable
 private fun WorkloadHeatmap(cells: List<WorkloadHeatmapCell>) {
+    val context = LocalContext.current
+    val locale = remember(context) {
+        val appLocales = AppCompatDelegate.getApplicationLocales()
+        if (!appLocales.isEmpty) appLocales.get(0) ?: Locale.getDefault() else Locale.getDefault()
+    }
     val dayOrder = listOf(
         DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY,
@@ -1075,7 +1081,12 @@ private fun WorkloadHeatmap(cells: List<WorkloadHeatmapCell>) {
         DayOfWeek.SATURDAY,
         DayOfWeek.SUNDAY
     )
-    val dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    val dayLabels = remember(locale) {
+        dayOrder.map { day ->
+            day.getDisplayName(TextStyle.SHORT, locale)
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -1084,13 +1095,13 @@ private fun WorkloadHeatmap(cells: List<WorkloadHeatmapCell>) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "День",
+                text = stringResource(R.string.analytics_workload_day),
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.width(60.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Количество задач",
+                text = stringResource(R.string.analytics_workload_task_count),
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant

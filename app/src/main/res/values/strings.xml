@@ -661,4 +661,6 @@
     <string name="month_calendar_empty_day">Nothing planned for this day</string>
     <string name="month_calendar_add_on_day">Add for this day</string>
     <string name="month_calendar_summary">%1$d tasks · %2$d notes</string>
+    <string name="analytics_workload_day">Day</string>
+    <string name="analytics_workload_task_count">Tasks</string>
 </resources>
