@@ -23,6 +23,9 @@ import com.dailyflow.app.focus.FocusSessionState
 import com.dailyflow.app.focus.FocusTimerManager
 import com.dailyflow.app.security.SettingsManager
 import com.dailyflow.app.ui.components.CategoryDraft
+import com.dailyflow.app.util.QuickAddDraftHolder
+import com.dailyflow.app.util.QuickAddNoteDraft
+import com.dailyflow.app.util.QuickAddTaskDraft
 import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.TaskPostponeHelper
@@ -47,8 +50,17 @@ class HomeViewModel @Inject constructor(
     private val exportManager: TextExportManager,
     private val focusTimerManager: FocusTimerManager,
     private val settingsManager: SettingsManager,
-    private val deviceCalendarRepository: DeviceCalendarRepository
+    private val deviceCalendarRepository: DeviceCalendarRepository,
+    private val quickAddDraftHolder: QuickAddDraftHolder
 ) : ViewModel() {
+
+    fun stageTaskDraft(draft: QuickAddTaskDraft) {
+        quickAddDraftHolder.setTaskDraft(draft)
+    }
+
+    fun stageNoteDraft(draft: QuickAddNoteDraft) {
+        quickAddDraftHolder.setNoteDraft(draft)
+    }
 
     private val _calendarRefreshTick = MutableStateFlow(0)
 

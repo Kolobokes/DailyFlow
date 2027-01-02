@@ -243,12 +243,26 @@ fun TaskDetailScreen(
             }
         }
         if (uiState.isNewTask) {
-            val defaultDate = uiState.defaultDate ?: LocalDate.now()
-            val defaultStartTime = uiState.defaultStartTime ?: LocalTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS)
-            val defaultEndTime = uiState.defaultEndTime ?: defaultStartTime.plusHours(1)
-            reminderMinutes = uiState.defaultReminderMinutes.toString()
-            selectedCalendarId = uiState.defaultExportCalendarId?.takeIf { id ->
-                uiState.writableCalendars.any { it.id == id }
+            val draft = uiState.initialDraft
+            val defaultDate = draft?.date ?: uiState.defaultDate ?: LocalDate.now()
+            val defaultStartTime = draft?.startTime ?: uiState.defaultStartTime ?: LocalTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS)
+            val defaultEndTime = draft?.endTime ?: uiState.defaultEndTime ?: defaultStartTime.plusHours(1)
+            if (draft != null) {
+                title = draft.title
+                description = draft.description ?: ""
+                priority = draft.priority
+                selectedCategory = draft.categoryId?.let { id -> uiState.categories.find { it.id == id } }
+                selectedTags = draft.tags
+                reminderEnabled = draft.reminderEnabled
+                reminderMinutes = (draft.reminderMinutes ?: uiState.defaultReminderMinutes).toString()
+                selectedCalendarId = draft.externalCalendarId?.takeIf { id ->
+                    uiState.writableCalendars.any { it.id == id }
+                }
+            } else {
+                reminderMinutes = uiState.defaultReminderMinutes.toString()
+                selectedCalendarId = uiState.defaultExportCalendarId?.takeIf { id ->
+                    uiState.writableCalendars.any { it.id == id }
+                }
             }
             startDateTime = LocalDateTime.of(defaultDate, defaultStartTime)
             endDateTime = LocalDateTime.of(defaultDate, defaultEndTime)

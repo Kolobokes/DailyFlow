@@ -233,6 +233,17 @@ fun NoteDetailScreen(
             selectedTags = note.tags
             initialTags = note.tags
         } else {
+            val draft = uiState.initialDraft
+            if (draft != null) {
+                title = draft.title
+                content = if (draft.isChecklist) TextFieldValue("") else TextFieldValue(draft.content, TextRange(draft.content.length))
+                selectedCategory = draft.categoryId?.let { id -> uiState.categories.find { it.id == id } }
+                    ?: viewModel.initialCategoryId?.let { id -> uiState.categories.find { it.id == id } }
+                dateTime = draft.dateTime
+                selectedTags = draft.tags
+            } else {
+                selectedTags = emptyList()
+            }
             initialTitle = ""
             initialContent = ""
             initialCategory = null
@@ -240,7 +251,6 @@ fun NoteDetailScreen(
             initialIsCompleted = false
             initialIsPinned = false
             initialAttachedFileUri = null
-            selectedTags = emptyList()
             initialTags = emptyList()
         }
         isChecklist = uiState.isChecklist
@@ -1031,10 +1041,21 @@ fun NoteDetailScreen(
                     placeholder = { Text(stringResource(R.string.note_checklist_add_placeholder)) },
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
-                        if (newChecklistItemText.isNotBlank()) {
-                            IconButton(onClick = addItemAction) {
-                                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.add_item))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (newChecklistItemText.isNotBlank()) {
+                                IconButton(onClick = addItemAction) {
+                                    Icon(Icons.Default.Check, contentDescription = stringResource(R.string.add_item))
+                                }
                             }
+                            VoiceInputButton(
+                                prompt = stringResource(R.string.note_checklist_add_placeholder),
+                                onResult = { spoken ->
+                                    val clean = spoken.trim()
+                                    if (clean.isNotEmpty()) {
+                                        checklistItems.add(ChecklistItem(UUID.randomUUID().toString(), clean, false))
+                                    }
+                                }
+                            )
                         }
                     },
                     singleLine = true,
@@ -1047,31 +1068,51 @@ fun NoteDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
-                // Seamless borderless text document canvas
-                TextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.note_body_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                        )
-                    },
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 240.dp),
-                    minLines = 8,
-                    maxLines = Int.MAX_VALUE
-                )
+                // Seamless borderless text document canvas with inline voice dictation mic
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    TextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.note_body_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 40.dp)
+                            .heightIn(min = 240.dp),
+                        minLines = 8,
+                        maxLines = Int.MAX_VALUE
+                    )
+                    VoiceInputButton(
+                        prompt = stringResource(R.string.voice_input_prompt_note),
+                        onResult = { spoken ->
+                            val clean = spoken.trim()
+                            if (clean.isNotEmpty()) {
+                                val pos = content.selection.end.coerceIn(0, content.text.length)
+                                val needsSpace = pos > 0 && !content.text[pos - 1].isWhitespace()
+                                val insert = (if (needsSpace) " " else "") + clean
+                                val nextText = content.text.substring(0, pos) + insert + content.text.substring(pos)
+                                val nextCursor = pos + insert.length
+                                content = TextFieldValue(nextText, TextRange(nextCursor))
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 4.dp)
+                    )
+                }
             }
 
             // Clickable detected URLs, phone numbers, and emails

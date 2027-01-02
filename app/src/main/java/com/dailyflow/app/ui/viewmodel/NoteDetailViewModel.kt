@@ -13,6 +13,8 @@ import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.ui.components.CategoryDraft
 import com.dailyflow.app.util.FileStorageManager
 import com.dailyflow.app.util.NoteActionsHelper
+import com.dailyflow.app.util.QuickAddDraftHolder
+import com.dailyflow.app.util.QuickAddNoteDraft
 import com.dailyflow.app.util.TagParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,8 @@ data class NoteDetailUiState(
     val isLoading: Boolean = true,
     val isChecklist: Boolean = false,
     val checklistItems: List<ChecklistItem> = emptyList(),
-    val suggestedTags: List<String> = emptyList()
+    val suggestedTags: List<String> = emptyList(),
+    val initialDraft: QuickAddNoteDraft? = null
 )
 
 @HiltViewModel
@@ -41,6 +44,7 @@ class NoteDetailViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val exportManager: TextExportManager,
     private val fileStorageManager: FileStorageManager,
+    private val quickAddDraftHolder: QuickAddDraftHolder,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -69,11 +73,23 @@ class NoteDetailViewModel @Inject constructor(
                     suggestedTags = suggestedTags
                 )
             } else {
+                val draft = quickAddDraftHolder.consumeNoteDraft()
+                val draftChecklistItems = if (draft?.isChecklist == true && draft.content.isNotBlank()) {
+                    draft.content.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map { ChecklistItem(UUID.randomUUID().toString(), it, false) }
+                } else {
+                    emptyList()
+                }
                 _uiState.value = NoteDetailUiState(
                     categories = categories,
                     isNewNote = true,
                     isLoading = false,
-                    suggestedTags = suggestedTags
+                    isChecklist = draft?.isChecklist ?: false,
+                    checklistItems = draftChecklistItems,
+                    suggestedTags = suggestedTags,
+                    initialDraft = draft
                 )
             }
         }

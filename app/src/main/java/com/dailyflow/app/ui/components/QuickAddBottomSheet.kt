@@ -31,14 +31,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dailyflow.app.R
 import com.dailyflow.app.calendar.DeviceCalendar
+import com.dailyflow.app.calendar.ExternalCalendarEvent
 import com.dailyflow.app.data.model.Category
 import com.dailyflow.app.data.model.Priority
+import com.dailyflow.app.data.model.Task
 import com.dailyflow.app.ui.theme.HighPriorityColor
 import com.dailyflow.app.ui.theme.LowPriorityColor
 import com.dailyflow.app.ui.theme.MediumPriorityColor
 import com.dailyflow.app.ui.theme.TabularTimeTextStyle
 import com.dailyflow.app.util.CategoryMatcher
+import com.dailyflow.app.util.FreeSlotFinder
+import com.dailyflow.app.util.QuickAddNoteDraft
 import com.dailyflow.app.util.QuickAddParser
+import com.dailyflow.app.util.QuickAddTaskDraft
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.VoiceCommand
 import com.dailyflow.app.util.VoiceCommandRouter
@@ -67,6 +72,8 @@ fun QuickAddBottomSheet(
     writableCalendars: List<DeviceCalendar> = emptyList(),
     defaultCalendarId: Long? = null,
     suggestedTags: List<String> = emptyList(),
+    existingTasks: List<Task> = emptyList(),
+    externalEvents: List<ExternalCalendarEvent> = emptyList(),
     onDismiss: () -> Unit,
     onCreateTask: (
         title: String,
@@ -88,8 +95,8 @@ fun QuickAddBottomSheet(
         isChecklist: Boolean,
         tags: List<String>
     ) -> Unit,
-    onOpenFullTaskForm: (date: LocalDate, startTime: LocalTime, endTime: LocalTime) -> Unit,
-    onOpenFullNoteForm: (categoryId: String?) -> Unit,
+    onOpenFullTaskForm: (QuickAddTaskDraft) -> Unit,
+    onOpenFullNoteForm: (QuickAddNoteDraft) -> Unit,
     onCreateCategory: ((draft: CategoryDraft, onCreated: (Category) -> Unit) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -193,6 +200,19 @@ fun QuickAddBottomSheet(
             effectiveCategory.defaultCalendarId
         }
         else -> selectedCalendarId
+    }
+
+    // Recompute earliest free slot automatically when the user switches target date (without overriding manual time)
+    LaunchedEffect(selectedDate, manualDateOverride) {
+        if (manualDateOverride && !manualTimeOverride) {
+            selectedTime = FreeSlotFinder.findNextFreeSlot(
+                date = selectedDate,
+                existingTasks = existingTasks,
+                externalEvents = externalEvents,
+                durationMinutes = effectiveDuration,
+                now = LocalDateTime.now()
+            )
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -886,10 +906,45 @@ fun QuickAddBottomSheet(
                     onClick = {
                         onDismiss()
                         if (mode == QuickAddMode.TASK) {
+                            val trimmedTitle = rawTitle.trim()
+                            val finalTitle = if (!ignoreParsing && parsed != null && parsed.hasAnyDetection) {
+                                parsed.cleanTitle
+                            } else {
+                                trimmedTitle
+                            }
                             val endTime = effectiveTime.plusMinutes(effectiveDuration.toLong())
-                            onOpenFullTaskForm(effectiveDate, effectiveTime, endTime)
+                            onOpenFullTaskForm(
+                                QuickAddTaskDraft(
+                                    title = finalTitle,
+                                    description = taskDescription.trim().takeIf { it.isNotEmpty() },
+                                    date = effectiveDate,
+                                    startTime = effectiveTime,
+                                    endTime = endTime,
+                                    categoryId = effectiveCategoryId,
+                                    priority = priority,
+                                    reminderEnabled = reminderEnabled,
+                                    reminderMinutes = if (reminderEnabled) defaultReminderMinutes else null,
+                                    externalCalendarId = effectiveCalendarId,
+                                    tags = effectiveTags
+                                )
+                            )
                         } else {
-                            onOpenFullNoteForm(selectedCategoryId)
+                            val trimmedTitle = rawTitle.trim()
+                            val finalNoteTitle = if (!ignoreParsing && parsed != null && (parsed.matchedCategoryExplicitly || parsed.detectedTags.isNotEmpty())) {
+                                parsed.cleanTitle
+                            } else {
+                                trimmedTitle
+                            }
+                            onOpenFullNoteForm(
+                                QuickAddNoteDraft(
+                                    title = finalNoteTitle,
+                                    content = noteContent.trim(),
+                                    categoryId = effectiveCategoryId,
+                                    dateTime = if (noteLinkToDay) effectiveDate.atStartOfDay() else null,
+                                    isChecklist = noteIsChecklist,
+                                    tags = effectiveTags
+                                )
+                            )
                         }
                     }
                 ) {
@@ -957,25 +1012,19 @@ fun QuickAddBottomSheet(
     }
 
     if (showTimePicker) {
-        val timePickerState = rememberTimePickerState(
-            initialHour = effectiveTime.hour,
-            initialMinute = effectiveTime.minute,
-            is24Hour = true
-        )
+        var tempTime by remember(showTimePicker, effectiveTime) { mutableStateOf(effectiveTime) }
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             title = { Text(stringResource(R.string.task_detail_time_select)) },
             text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(state = timePickerState)
-                }
+                SpinnerTimePicker(
+                    initialTime = effectiveTime,
+                    onTimeSelected = { tempTime = it }
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    selectedTime = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                    selectedTime = tempTime
                     manualTimeOverride = true
                     showTimePicker = false
                 }) {

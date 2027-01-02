@@ -20,6 +20,8 @@ import com.dailyflow.app.data.repository.RecurringUpdateRequest
 import com.dailyflow.app.notifications.ReminderScheduler
 import com.dailyflow.app.export.TextExportManager
 import com.dailyflow.app.util.FileStorageManager
+import com.dailyflow.app.util.QuickAddDraftHolder
+import com.dailyflow.app.util.QuickAddTaskDraft
 import com.dailyflow.app.util.SubtasksHelper
 import com.dailyflow.app.util.TagParser
 import com.dailyflow.app.util.TaskPostponeHelper
@@ -57,7 +59,8 @@ data class TaskDetailUiState(
     val createdOccurrences: Int = 0,
     val writableCalendars: List<DeviceCalendar> = emptyList(),
     val defaultExportCalendarId: Long? = null,
-    val suggestedTags: List<String> = emptyList()
+    val suggestedTags: List<String> = emptyList(),
+    val initialDraft: QuickAddTaskDraft? = null
 )
 
 @HiltViewModel
@@ -70,6 +73,7 @@ class TaskDetailViewModel @Inject constructor(
     private val fileStorageManager: FileStorageManager,
     private val settingsManager: SettingsManager,
     private val deviceCalendarRepository: DeviceCalendarRepository,
+    private val quickAddDraftHolder: QuickAddDraftHolder,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -118,21 +122,23 @@ class TaskDetailViewModel @Inject constructor(
                     suggestedTags = suggestedTags
                 )
             } else {
-                val defaultDate = selectedDate?.let { LocalDate.parse(it) }
-                val defaultStartTime = startTime?.let { LocalTime.parse(it) }
-                val defaultEndTime = endTime?.let { LocalTime.parse(it) }
+                val draft = quickAddDraftHolder.consumeTaskDraft()
+                val defaultDate = draft?.date ?: selectedDate?.let { LocalDate.parse(it) }
+                val defaultStartTime = draft?.startTime ?: startTime?.let { LocalTime.parse(it) }
+                val defaultEndTime = draft?.endTime ?: endTime?.let { LocalTime.parse(it) }
                 val defaultReminderMinutes = settingsManager.defaultReminderMinutes.first()
                 _uiState.value = TaskDetailUiState(
-                    categories = categories, 
-                    isNewTask = true, 
-                    isLoading = false, 
+                    categories = categories,
+                    isNewTask = true,
+                    isLoading = false,
                     defaultDate = defaultDate,
                     defaultStartTime = defaultStartTime,
                     defaultEndTime = defaultEndTime,
                     defaultReminderMinutes = defaultReminderMinutes,
                     writableCalendars = writableCalendars,
                     defaultExportCalendarId = calSync.defaultExportCalendarId,
-                    suggestedTags = suggestedTags
+                    suggestedTags = suggestedTags,
+                    initialDraft = draft
                 )
             }
         }

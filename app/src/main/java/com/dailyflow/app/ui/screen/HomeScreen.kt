@@ -80,6 +80,7 @@ import com.dailyflow.app.ui.viewmodel.RecurringActionDialogState
 import com.dailyflow.app.ui.viewmodel.RecurringActionType
 import com.dailyflow.app.util.CategoryMatcher
 import com.dailyflow.app.util.FilterStateHelper
+import com.dailyflow.app.util.FreeSlotFinder
 import com.dailyflow.app.util.HeroTaskInfo
 import com.dailyflow.app.util.ScheduleShiftHelper
 import com.dailyflow.app.util.TagParser
@@ -162,12 +163,14 @@ fun HomeScreen(
     val isToday = selectedLocalDate == today
 
     fun nextSuggestedStartTime(): LocalTime {
-        return if (isToday) {
-            val now = LocalTime.now()
-            LocalTime.of((now.hour + 1).coerceAtMost(23), 0)
-        } else {
-            LocalTime.of(9, 0)
-        }
+        val candidateTasks = if (tasks.isNotEmpty()) tasks else allActiveTasks
+        return FreeSlotFinder.findNextFreeSlot(
+            date = selectedLocalDate,
+            existingTasks = candidateTasks,
+            externalEvents = timedExternalEvents,
+            durationMinutes = 60,
+            now = LocalDateTime.now()
+        )
     }
 
     LaunchedEffect(openQuickAddOnStart) {
@@ -1047,6 +1050,8 @@ fun HomeScreen(
             writableCalendars = writableCalendars,
             defaultCalendarId = calendarSyncSettings.defaultExportCalendarId,
             suggestedTags = suggestedTags,
+            existingTasks = allActiveTasks,
+            externalEvents = timedExternalEvents,
             onDismiss = { showQuickAdd = false },
             onCreateTask = { title, description, startDt, endDt, categoryId, priority, reminderEnabled, reminderMinutes, externalCalendarId, tags ->
                 viewModel.quickAddTask(
@@ -1078,18 +1083,20 @@ fun HomeScreen(
                     snackbarHostState.showSnackbar(context.getString(R.string.quick_add_note_created))
                 }
             },
-            onOpenFullTaskForm = { date, startTime, endTime ->
+            onOpenFullTaskForm = { draft ->
+                viewModel.stageTaskDraft(draft)
                 navController.navigate(
                     Screen.TaskDetail.createRoute(
                         taskId = null,
-                        selectedDate = date.toString(),
-                        startTime = startTime.toString(),
-                        endTime = endTime.toString()
+                        selectedDate = draft.date.toString(),
+                        startTime = draft.startTime.toString(),
+                        endTime = draft.endTime.toString()
                     )
                 )
             },
-            onOpenFullNoteForm = { categoryId ->
-                navController.navigate(Screen.NoteDetail.createRoute(null, categoryId))
+            onOpenFullNoteForm = { draft ->
+                viewModel.stageNoteDraft(draft)
+                navController.navigate(Screen.NoteDetail.createRoute(null, draft.categoryId))
             },
             onCreateCategory = { draft, onCreated ->
                 viewModel.createQuickCategory(draft, onCreated)
